@@ -2,20 +2,33 @@
 
 A liquid-glass BitTorrent client for desktop and Android, built with
 [Tauri v2](https://v2.tauri.app/) — a Rust core with a small, fast vanilla
-web frontend, wrapped in a frosted-glass UI.
+web frontend, wrapped in a clean liquid-glass UI.
 
-**Version:** 0.1.2 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
+**Version:** 0.2.0 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
 
 > ⚠️ Early days: expect rough edges, and please report anything that breaks.
 >
-> **v0.1.2:** fixes the Android instant crash on launch in v0.1.1 (DHT
+> **v0.2.0:** fixes the Android instant crash on launch in v0.1.1 (DHT
 > persistence resolving a desktop config directory that does not exist on
 > Android, plus downloads now use app-private storage under Android scoped
-> storage). Engine startup failures now show in the UI instead of crashing.
+> storage; engine startup failures now show in the UI instead of crashing).
+> Also: a redesigned, professional clean-glass UI with **no backdrop blur,
+> no animated background and no noise** — the old heavy effects glitched
+> into black spots and noisy text under WebKitGTK on old Intel graphics —
+> a fixed Tauri detection so the real app no longer shows DEMO MODE, a
+> built-in **Discover** catalogue of legal torrents (Linux ISOs,
+> public-domain / Creative Commons films, open-source software) with
+> search, category filters and one-click add, and a clear error when a
+> torrent website/search page URL is pasted instead of a magnet link or
+> direct .torrent URL.
 
 ## Features
 
+- **Discover catalogue** of legal torrents built in (Linux ISOs,
+  public-domain / Creative Commons films, open-source software) with
+  search, category filters and one-click add from official sources
 - Magnet links, `.torrent` files, http(s) torrent URLs and bare info-hashes
+  (pasting a torrent website/search page gives a clear explanation)
 - DHT, trackers, peer exchange and local service discovery (via librqbit)
 - Pause/resume, queue ordering with max active downloads/seeds
 - Global speed limits, seeding ratio limits
@@ -26,7 +39,8 @@ web frontend, wrapped in a frosted-glass UI.
 - Watched folder for `.torrent` files
 - Create torrents from files/folders and seed them
 - Desktop notifications on completion / RSS adds
-- Liquid-glass interface, responsive down to phone width
+- Clean liquid-glass interface (solid panels, no backdrop blur — safe on
+  old graphics under WebKitGTK), responsive down to phone width
 - One codebase for **Linux, Windows, macOS and Android**
 
 ## Install
@@ -38,12 +52,12 @@ Grab the file for your platform from the
 
 - **`.deb`** (Debian / Ubuntu / Linux Mint):
   ```sh
-  sudo apt install ./GlassTorrent_0.1.2_amd64.deb
+  sudo apt install ./GlassTorrent_0.2.0_amd64.deb
   ```
 - **`.AppImage`** (any distro, portable):
   ```sh
-  chmod +x GlassTorrent_0.1.2_amd64.AppImage
-  ./GlassTorrent_0.1.2_amd64.AppImage
+  chmod +x GlassTorrent_0.2.0_amd64.AppImage
+  ./GlassTorrent_0.2.0_amd64.AppImage
   ```
   Linux builds are made on Ubuntu 22.04, so they run on anything with
   glibc 2.35 or newer (including noble-based Linux Mint).
@@ -157,7 +171,8 @@ GlassTorrent/
 - **`src-tauri`** is the thin Tauri shell: it owns the window, exposes
   commands to the frontend, and forwards torrent state/events.
 - **`src`** is deliberately framework-free vanilla JS/CSS — the glass look
-  comes from CSS (`backdrop-filter`, gradients, translucency), keeping the
+  comes from CSS gradients and solid translucent panels (no backdrop
+blur, which glitches on old Intel graphics under WebKitGTK), keeping the
   bundle tiny.
 
 ## Legal use

@@ -5,10 +5,18 @@
 
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
-const tauriInvoke =
-  window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === "function"
-    ? window.__TAURI__.core.invoke.bind(window.__TAURI__.core)
-    : null;
+/* Robust Tauri detection. The injected global differs by platform/webview:
+   withGlobalTauri exposes __TAURI__.core.invoke, but the always-present
+   bridge is __TAURI_INTERNALS__.invoke. Checking only the former made the
+   real Linux app fall back to DEMO MODE with sample data. */
+const tauriInvoke = (() => {
+  const t = window.__TAURI__;
+  if (t && t.core && typeof t.core.invoke === "function") return t.core.invoke.bind(t.core);
+  const internals = window.__TAURI_INTERNALS__;
+  if (internals && typeof internals.invoke === "function") return internals.invoke.bind(internals);
+  if (t && typeof t.invoke === "function") return t.invoke.bind(t);
+  return null;
+})();
 const IS_TAURI = !!tauriInvoke;
 
 function invoke(cmd, args) {
@@ -90,6 +98,33 @@ function errText(e) {
   if (!e) return "Something went wrong";
   if (typeof e === "string") return e;
   return e.message || e.error || JSON.stringify(e);
+}
+/* Returns a human error string if `source` cannot be a torrent, else null.
+   Catches the common mistake of pasting a torrent website / search page
+   (e.g. bitsearch.eu) instead of a magnet link or direct .torrent URL. */
+function validateSource(source) {
+  const src = String(source || "").trim();
+  if (!src) return "Paste a magnet link, a direct .torrent URL, an info-hash, or choose a .torrent file.";
+  if (/^magnet:\?/i.test(src)) {
+    return /xt=urn:btih:/i.test(src) ? null
+      : "That magnet link has no info-hash (xt=urn:btih:…). Copy the full magnet link from the site.";
+  }
+  if (/^[0-9a-f]{40}$/i.test(src) || /^[a-z2-7]{32}$/i.test(src)) return null; // bare info-hash
+  if (/^https?:\/\//i.test(src)) {
+    let url;
+    try { url = new URL(src); } catch (e) { return "That URL could not be parsed. Paste a magnet link or a direct .torrent file URL."; }
+    if (/\.torrent($|[?#])/i.test(url.pathname + url.search)) return null;
+    const host = url.hostname.replace(/^www\./, "");
+    return "\u201c" + host + "\u201d is a website, not a torrent. " +
+      "GlassTorrent cannot add a torrent site or search page. Open the result on " + host +
+      ", copy its magnet link (starts with magnet:?xt=urn:btih:) or download its .torrent file, " +
+      "then paste or choose it here. For legal torrents, try the Discover tab.";
+  }
+  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(src) && !/\.torrent$/i.test(src)) {
+    return "\u201c" + src.split("/")[0] + "\u201d looks like a website address, not a torrent. " +
+      "Paste a magnet link (starts with magnet:?xt=urn:btih:) or a direct .torrent file URL instead.";
+  }
+  return null; // local path etc. — let the backend judge
 }
 
 /* ---------------- demo mode ---------------- */
@@ -238,6 +273,8 @@ function demoInvoke(cmd, args) {
           case "get_state": return resolve(demoState());
           case "add_torrent": {
             const src = String(args.source || "");
+            const problem = validateSource(src);
+            if (problem) return reject(new Error(problem));
             let name = src.startsWith("magnet:")
               ? decodeURIComponent((src.match(/[?&]dn=([^&]+)/) || [])[1] || "Magnet torrent").replace(/\+/g, " ")
               : src.split(/[\\/]/).pop().replace(/\.torrent$/i, "") || "New torrent";
@@ -251,6 +288,8 @@ function demoInvoke(cmd, args) {
             return resolve(null);
           case "inspect_torrent": {
             const src = String(args.source || "");
+            const problem = validateSource(src);
+            if (problem) return reject(new Error(problem));
             const name = src.startsWith("magnet:")
               ? decodeURIComponent((src.match(/[?&]dn=([^&]+)/) || [])[1] || "Magnet torrent (demo)").replace(/\+/g, " ")
               : src.split(/[\\/]/).pop().replace(/\.torrent$/i, "");
@@ -321,6 +360,8 @@ const app = {
   view: localStorage.getItem("glasstorrent-view") || "cards",
   selectedId: null, removeId: null,
   history: [], // {down, up}
+  page: "library", // library | discover
+  discoverCat: "All", discoverSearch: "",
   pendingBytes: null, // {name, base64}
   inspected: null, // inspect result
   pollTimer: null, polling: false,
@@ -522,6 +563,7 @@ function renderList() {
 
   const empty = $("#empty-state");
   empty.hidden = list.length > 0;
+  if (app.page === "discover") empty.style.display = "none"; else empty.style.display = "";
   if (!list.length) {
     const filtering = app.search || app.filter !== "all" || app.category || app.tag;
     $("#empty-title").textContent = filtering ? "Nothing matches" : "No torrents yet";
@@ -586,7 +628,7 @@ function drawGraph() {
     ctx.beginPath();
     pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.strokeStyle = line; ctx.lineWidth = 2; ctx.lineJoin = "round";
-    ctx.shadowColor = line; ctx.shadowBlur = 6; ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.stroke();
     const [lx, ly] = pts[pts.length - 1];
     ctx.beginPath(); ctx.arc(lx - 1, ly, 3, 0, Math.PI * 2);
     ctx.fillStyle = line; ctx.fill();
@@ -790,9 +832,9 @@ function updateInspectSelected() {
 }
 async function doInspect() {
   const source = $("#add-source").value.trim();
-  if (!app.pendingBytes && !source) {
-    toast("Paste a magnet link, URL or path first", "error", "…or choose a .torrent file.");
-    return;
+  if (!app.pendingBytes) {
+    const problem = validateSource(source);
+    if (problem) { toast("That is not a torrent", "error", problem); $("#inspect-status").textContent = problem; return; }
   }
   const btn = $("#btn-inspect");
   btn.disabled = true;
@@ -812,9 +854,9 @@ async function doInspect() {
 }
 async function doAdd() {
   const source = $("#add-source").value.trim();
-  if (!app.pendingBytes && !source) {
-    toast("Nothing to add", "error", "Paste a magnet link, URL or path, or choose a .torrent file.");
-    return;
+  if (!app.pendingBytes) {
+    const problem = validateSource(source);
+    if (problem) { toast("That is not a torrent", "error", problem); return; }
   }
   let onlyFiles = null;
   if (app.inspected) {
@@ -956,6 +998,118 @@ async function doCreate() {
   } finally { btn.disabled = false; }
 }
 
+
+/* ---------------- Discover catalogue ----------------
+   Built-in legal torrents from official sources only: Linux installers,
+   public-domain / Creative Commons media, open-source software.
+   `source` is a direct official .torrent URL or magnet link.
+   Entries verified against official project pages, December 2026. */
+const CATALOG = [
+  {"name": "Ubuntu 26.04.1 LTS Desktop (amd64)", "category": "Linux ISOs", "size": "6.0 GiB", "licence": "Free / open source", "description": "Long-term support Ubuntu desktop installer for 64-bit PCs. Verify SHA256SUMS from releases.ubuntu.com after downloading.", "source": "https://releases.ubuntu.com/26.04/ubuntu-26.04.1-desktop-amd64.iso.torrent"},
+  {"name": "Ubuntu 26.04.1 LTS Server (amd64)", "category": "Linux ISOs", "size": "2.9 GiB", "licence": "Free / open source", "description": "Long-term support Ubuntu live server installer for 64-bit PCs.", "source": "https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso.torrent"},
+  {"name": "Ubuntu 26.10 Desktop (amd64)", "category": "Linux ISOs", "size": "6.2 GiB", "licence": "Free / open source", "description": "Latest interim Ubuntu desktop release for 64-bit PCs.", "source": "https://releases.ubuntu.com/26.10/ubuntu-26.10-desktop-amd64.iso.torrent"},
+  {"name": "Ubuntu 26.10 Server (amd64)", "category": "Linux ISOs", "size": "", "licence": "Free / open source", "description": "Latest interim Ubuntu live server installer for 64-bit PCs.", "source": "https://releases.ubuntu.com/26.10/ubuntu-26.10-live-server-amd64.iso.torrent"},
+  {"name": "Xubuntu 26.04.1 LTS Desktop (amd64)", "category": "Linux ISOs", "size": "5 GiB", "licence": "Free / open source", "description": "Ubuntu with the lightweight Xfce desktop, long-term support release.", "source": "https://cdimage.ubuntu.com/xubuntu/releases/26.04/release/xubuntu-26.04.1-desktop-amd64.iso.torrent"},
+  {"name": "Debian 13.8.0 netinst (amd64)", "category": "Linux ISOs", "size": "758 MiB", "licence": "Free software", "description": "Small Debian installer that downloads packages during installation.", "source": "https://cdimage.debian.org/debian-cd/current/amd64/bt-cd/debian-13.8.0-amd64-netinst.iso.torrent"},
+  {"name": "Debian 13.8.0 Live GNOME (amd64)", "category": "Linux ISOs", "size": "3.6 GiB", "licence": "Free software", "description": "Try Debian with GNOME from USB, then install with Calamares if you like it.", "source": "https://cdimage.debian.org/debian-cd/current-live/amd64/bt-hybrid/debian-live-13.8.0-amd64-gnome.iso.torrent"},
+  {"name": "Debian 13.8.0 Live KDE Plasma (amd64)", "category": "Linux ISOs", "size": "3.9 GiB", "licence": "Free software", "description": "Debian live image with the KDE Plasma desktop.", "source": "https://cdimage.debian.org/debian-cd/current-live/amd64/bt-hybrid/debian-live-13.8.0-amd64-kde.iso.torrent"},
+  {"name": "Debian 13.8.0 Live Cinnamon (amd64)", "category": "Linux ISOs", "size": "3.9 GiB", "licence": "Free software", "description": "Debian live image with the Cinnamon desktop.", "source": "https://cdimage.debian.org/debian-cd/current-live/amd64/bt-hybrid/debian-live-13.8.0-amd64-cinnamon.iso.torrent"},
+  {"name": "Debian 13.8.0 Live Xfce (amd64)", "category": "Linux ISOs", "size": "", "licence": "Free software", "description": "Debian live image with the lightweight Xfce desktop — good for older laptops.", "source": "https://cdimage.debian.org/debian-cd/current-live/amd64/bt-hybrid/debian-live-13.8.0-amd64-xfce.iso.torrent"},
+  {"name": "Debian 13.8.0 Live MATE (amd64)", "category": "Linux ISOs", "size": "", "licence": "Free software", "description": "Debian live image with the MATE desktop.", "source": "https://cdimage.debian.org/debian-cd/current-live/amd64/bt-hybrid/debian-live-13.8.0-amd64-mate.iso.torrent"},
+  {"name": "Debian 13.8.0 Live LXDE (amd64)", "category": "Linux ISOs", "size": "", "licence": "Free software", "description": "Very lightweight Debian live image for old hardware.", "source": "https://cdimage.debian.org/debian-cd/current-live/amd64/bt-hybrid/debian-live-13.8.0-amd64-lxde.iso.torrent"},
+  {"name": "Debian 13.8.0 Live LXQt (amd64)", "category": "Linux ISOs", "size": "", "licence": "Free software", "description": "Lightweight Debian live image with the LXQt desktop.", "source": "https://cdimage.debian.org/debian-cd/current-live/amd64/bt-hybrid/debian-live-13.8.0-amd64-lxqt.iso.torrent"},
+  {"name": "Debian 13.8.0 Live Standard (amd64)", "category": "Linux ISOs", "size": "", "licence": "Free software", "description": "Text-only Debian live image, no desktop environment.", "source": "https://cdimage.debian.org/debian-cd/current-live/amd64/bt-hybrid/debian-live-13.8.0-amd64-standard.iso.torrent"},
+  {"name": "Linux Mint 27 Cinnamon (64-bit)", "category": "Linux ISOs", "size": "~3 GiB", "licence": "Free / open source", "description": "Flagship Linux Mint edition with Cinnamon. Verify the ISO at linuxmint.com/verify.php.", "source": "https://linuxmint.com/torrents/linuxmint-27-cinnamon-64bit.iso.torrent"},
+  {"name": "Linux Mint 27 Xfce (64-bit)", "category": "Linux ISOs", "size": "~3 GiB", "licence": "Free / open source", "description": "Lightweight Linux Mint edition with Xfce — great on older laptops.", "source": "https://linuxmint.com/torrents/linuxmint-27-xfce-64bit.iso.torrent"},
+  {"name": "Linux Mint 27 MATE (64-bit)", "category": "Linux ISOs", "size": "~3 GiB", "licence": "Free / open source", "description": "Linux Mint with the classic MATE desktop.", "source": "https://linuxmint.com/torrents/linuxmint-27-mate-64bit.iso.torrent"},
+  {"name": "Linux Mint 22.3 Cinnamon (64-bit)", "category": "Linux ISOs", "size": "3.09 GB", "licence": "Free / open source", "description": "Previous long-term support Linux Mint with Cinnamon, supported until 2029.", "source": "https://linuxmint.com/torrents/linuxmint-22.3-cinnamon-64bit.iso.torrent"},
+  {"name": "Linux Mint 22.3 Xfce (64-bit)", "category": "Linux ISOs", "size": "", "licence": "Free / open source", "description": "Previous LTS Linux Mint with lightweight Xfce.", "source": "https://linuxmint.com/torrents/linuxmint-22.3-xfce-64bit.iso.torrent"},
+  {"name": "Linux Mint 22.3 MATE (64-bit)", "category": "Linux ISOs", "size": "", "licence": "Free / open source", "description": "Previous LTS Linux Mint with MATE.", "source": "https://linuxmint.com/torrents/linuxmint-22.3-mate-64bit.iso.torrent"},
+  {"name": "Fedora Workstation 45 Live (x86_64)", "category": "Linux ISOs", "size": "2.7 GiB", "licence": "Free / open source", "description": "Fedora's GNOME desktop edition, official torrent from the Fedora Project.", "source": "https://torrent.fedoraproject.org/torrents/Fedora-Workstation-Live-x86_64-45.torrent"},
+  {"name": "Fedora Workstation 45 Live (aarch64)", "category": "Linux ISOs", "size": "2.8 GiB", "licence": "Free / open source", "description": "Fedora Workstation for ARM64 machines and VMs.", "source": "https://torrent.fedoraproject.org/torrents/Fedora-Workstation-Live-aarch64-45.torrent"},
+  {"name": "Fedora Xfce 45 Live (aarch64)", "category": "Linux ISOs", "size": "2.77 GB", "licence": "Free / open source", "description": "Fedora spin with the Xfce desktop for ARM64.", "source": "https://torrent.fedoraproject.org/torrents/Fedora-Xfce-Live-aarch64-45.torrent"},
+  {"name": "Fedora Security Lab 45 Live (x86_64)", "category": "Linux ISOs", "size": "3.64 GB", "licence": "Free / open source", "description": "Fedora spin with security auditing and forensics tools.", "source": "https://torrent.fedoraproject.org/torrents/Fedora-Security-Live-x86_64-45.torrent"},
+  {"name": "Arch Linux 2026.12.01 (x86_64)", "category": "Linux ISOs", "size": "1.2 GiB", "licence": "Free / open source", "description": "Monthly Arch installer ISO. BitTorrent is Arch's recommended download; verify the SHA256 and PGP signature.", "source": "https://archlinux.cs.nycu.edu.tw/iso/latest/archlinux-2026.12.01-x86_64.iso.torrent"},
+  {"name": "Kali Linux 2026.3 Installer (amd64)", "category": "Linux ISOs", "size": "4.7 GiB", "licence": "Free / open source", "description": "Penetration-testing distribution installer. Only use its tools on systems you own or have permission to test.", "source": "https://cdimage.kali.org/current/kali-linux-2026.3-installer-amd64.iso.torrent"},
+  {"name": "Kali Linux 2026.3 NetInstaller (amd64)", "category": "Linux ISOs", "size": "712 MiB", "licence": "Free / open source", "description": "Small Kali installer; packages download during installation.", "source": "https://cdimage.kali.org/current/kali-linux-2026.3-installer-netinst-amd64.iso.torrent"},
+  {"name": "Kali Linux 2026.3 Live (amd64)", "category": "Linux ISOs", "size": "", "licence": "Free / open source", "description": "Boot Kali from USB without installing. Torrent-only image.", "source": "https://cdimage.kali.org/current/kali-linux-2026.3-live-amd64.iso.torrent"},
+  {"name": "Kali Purple 2026.3 Installer (amd64)", "category": "Linux ISOs", "size": "4.6 GiB", "licence": "Free / open source", "description": "Defensive / SOC-focused Kali edition.", "source": "https://cdimage.kali.org/current/kali-linux-2026.3-installer-purple-amd64.iso.torrent"},
+  {"name": "openSUSE Leap 16.1 Offline Installer (x86_64)", "category": "Linux ISOs", "size": "4.2 GiB", "licence": "Free / open source", "description": "Stable openSUSE Leap installer that works without a network connection. Requires x86-64-v2 CPU (2008 or later).", "source": "https://download.opensuse.org/distribution/openSUSE-stable/offline/Leap-16.1-offline-installer-x86_64.install.iso.torrent"},
+  {"name": "openSUSE Leap 16.1 Online Installer (x86_64)", "category": "Linux ISOs", "size": "739 MiB", "licence": "Free / open source", "description": "Small openSUSE Leap network installer.", "source": "https://download.opensuse.org/distribution/openSUSE-stable/online/Leap-16.1-online-installer-x86_64.install.iso.torrent"},
+  {"name": "Big Buck Bunny — Blender open movie", "category": "Films & media", "size": "", "licence": "CC BY 3.0", "description": "The Blender Foundation's 2008 open animated short. Free to download, share and remix with credit.", "source": "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&tr=udp%3A%2F%2Ftracker.leechers-paradise.org%3A6969&xs=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2Fbig-buck-bunny.torrent"},
+  {"name": "Sintel — Blender open movie", "category": "Films & media", "size": "", "licence": "CC BY 3.0", "description": "The Blender Foundation's 2010 fantasy open movie. Free to share with credit.", "source": "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&tr=udp%3A%2F%2Ftracker.leechers-paradise.org%3A6969&xs=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2Fsintel.torrent"},
+  {"name": "Big Buck Bunny (.torrent file)", "category": "Films & media", "size": "", "licence": "CC BY 3.0", "description": "Same open movie as a direct .torrent file from WebTorrent's free torrents collection.", "source": "https://webtorrent.io/torrents/big-buck-bunny.torrent"},
+  {"name": "Sintel (.torrent file)", "category": "Films & media", "size": "", "licence": "CC BY 3.0", "description": "Sintel as a direct .torrent file from WebTorrent's free torrents collection.", "source": "https://webtorrent.io/torrents/sintel.torrent"},
+  {"name": "Detour (1945) — public domain film", "category": "Films & media", "size": "", "licence": "Public domain", "description": "Classic film noir from the Internet Archive. The torrent includes the item's files; pick the MP4 in file selection if you only want the film.", "source": "https://archive.org/download/Detour/Detour_archive.torrent"},
+];
+function discoverCategories() {
+  return ["All"].concat(Array.from(new Set(CATALOG.map((c) => c.category))));
+}
+function renderDiscover() {
+  const cats = discoverCategories();
+  $("#discover-cats").innerHTML = cats.map((c) => {
+    const n = c === "All" ? CATALOG.length : CATALOG.filter((x) => x.category === c).length;
+    return '<button class="tag-chip-btn' + (app.discoverCat === c ? " active" : "") +
+      '" data-discover-cat="' + esc(c) + '">' + esc(c) + " · " + n + "</button>";
+  }).join("");
+  const q = app.discoverSearch.trim().toLowerCase();
+  const list = CATALOG.filter((c) =>
+    (app.discoverCat === "All" || c.category === app.discoverCat) &&
+    (!q || [c.name, c.category, c.description, c.licence].join(" ").toLowerCase().includes(q)));
+  $("#discover-summary").textContent =
+    list.length + " of " + CATALOG.length + " legal torrents" +
+    (app.discoverCat !== "All" ? " in " + app.discoverCat : "") +
+    (q ? ' matching "' + app.discoverSearch + '"' : "") + ".";
+  $("#discover-grid").innerHTML = list.length ? list.map((c) => {
+    const idx = CATALOG.indexOf(c);
+    let host = "";
+    try { host = new URL(c.source).hostname; } catch (e) { host = "magnet link"; }
+    return '<article class="glass discover-card">' +
+      "<h3>" + esc(c.name) + "</h3>" +
+      '<div class="discover-meta"><span class="chip cat">' + esc(c.category) + "</span>" +
+      (c.size ? '<span class="chip">' + esc(c.size) + "</span>" : "") +
+      (c.licence ? '<span class="chip">' + esc(c.licence) + "</span>" : "") + "</div>" +
+      "<p>" + esc(c.description) + "</p>" +
+      '<div class="discover-actions">' +
+      '<button class="btn primary sm" data-discover-add="' + idx + '">' + icon("plus") + "Add torrent</button>" +
+      '<button class="btn ghost sm" data-discover-copy="' + idx + '">' + icon("copy") + "Copy link</button>" +
+      "</div>" +
+      '<div class="discover-source">Official source: ' + esc(host) + "</div></article>";
+  }).join("") : '<div class="glass empty" style="grid-column:1/-1"><h2>Nothing matches</h2><p>Try a different search or category.</p></div>';
+}
+function setPage(page) {
+  app.page = page;
+  const discover = page === "discover";
+  $("#discover").hidden = !discover;
+  $("#torrent-list").style.display = discover ? "none" : "";
+  $("#empty-state").style.display = discover ? "none" : "";
+  $("#list-meta").style.display = discover ? "none" : "";
+  $("#library-search-box").style.display = discover ? "none" : "";
+  $("#sort").closest(".sort-box").style.display = discover ? "none" : "";
+  $(".view-toggle").style.display = discover ? "none" : "";
+  $("#tab-library").classList.toggle("active", !discover);
+  $("#tab-discover").classList.toggle("active", discover);
+  $("#tab-library").setAttribute("aria-selected", String(!discover));
+  $("#tab-discover").setAttribute("aria-selected", String(discover));
+  if (discover) renderDiscover(); else renderList();
+}
+async function addFromCatalog(idx, btn) {
+  const c = CATALOG[idx];
+  if (!c) return;
+  if (btn) btn.disabled = true;
+  try {
+    await invoke("add_torrent", {
+      source: c.source, category: c.category, tags: ["discover"],
+      paused: false, only_files: null,
+    });
+    toast("Added: " + c.name, "success", "Downloading from the official source. Verify ISO checksums after it finishes.");
+    setPage("library");
+    await refresh();
+  } catch (e) {
+    toast("Could not add " + c.name, "error", errText(e));
+  } finally { if (btn) btn.disabled = false; }
+}
+
 /* ---------------- refresh / polling ---------------- */
 async function refresh() {
   if (app.polling) return;
@@ -991,6 +1145,21 @@ function setFilter(key) {
   renderList();
 }
 function wire() {
+  $("#tab-library").addEventListener("click", () => setPage("library"));
+  $("#tab-discover").addEventListener("click", () => setPage("discover"));
+  $("#empty-discover").addEventListener("click", () => setPage("discover"));
+  $("#discover-search").addEventListener("input", (e) => { app.discoverSearch = e.target.value; renderDiscover(); });
+  document.addEventListener("click", (e) => {
+    const catBtn = e.target.closest("[data-discover-cat]");
+    if (catBtn) { app.discoverCat = catBtn.dataset.discoverCat; renderDiscover(); return; }
+    const addBtn = e.target.closest("[data-discover-add]");
+    if (addBtn) { addFromCatalog(Number(addBtn.dataset.discoverAdd), addBtn); return; }
+    const copyBtn = e.target.closest("[data-discover-copy]");
+    if (copyBtn) {
+      const c = CATALOG[Number(copyBtn.dataset.discoverCopy)];
+      if (c) copyText(c.source, "Torrent link copied");
+    }
+  });
   $("#btn-add").addEventListener("click", openAdd);
   $("#fab-add").addEventListener("click", openAdd);
   $("#empty-add").addEventListener("click", openAdd);

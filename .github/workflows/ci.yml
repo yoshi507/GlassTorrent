@@ -37,6 +37,31 @@ jobs:
       - name: Check frontend syntax
         run: node --check src/main.js
 
+      # Regression guard: backdrop blur / blur filters / animated blobs
+      # glitch into black spots + noisy text on WebKitGTK with old Intel
+      # graphics (ILK, OpenGL 2.1). Keep them out.
+      - name: Guard against heavy CSS effects (no-heavy-css)
+        run: |
+          if grep -nE 'backdrop-filter|filter:[[:space:]]*blur|class="aurora"|class="blob' src/styles.css src/index.html src/main.js; then
+            echo "Heavy CSS effect found — see comment at top of src/styles.css"
+            exit 1
+          fi
+          echo "CSS clean: no backdrop blur, no blur filters, no animated blobs"
+          node -e "
+            const fs=require('fs');
+            const src=fs.readFileSync('src/main.js','utf8');
+            const m=src.match(/const CATALOG = \[([\s\S]*?)\n\];/);
+            if(!m){console.error('CATALOG not found');process.exit(1)}
+            const entries=eval('['+m[1]+']');
+            console.log('Discover catalogue entries:',entries.length);
+            if(entries.length<30){console.error('Catalogue too small');process.exit(1)}
+            for(const e of entries){
+              if(!e.name||!e.category||!e.source){console.error('Bad entry',e);process.exit(1)}
+              if(!/^(magnet:\?|https:\/\/.*\.torrent($|[?#]))/.test(e.source)){console.error('Non-torrent source',e);process.exit(1)}
+            }
+            console.log('Catalogue OK');
+          "
+
   linux-build:
     name: Linux Tauri build (.deb + AppImage)
     needs: test

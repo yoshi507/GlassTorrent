@@ -42,11 +42,6 @@
   </defs>
 </svg>
 
-<div class="aurora" aria-hidden="true">
-  <span class="blob blob-a"></span><span class="blob blob-b"></span>
-  <span class="blob blob-c"></span><span class="blob blob-d"></span>
-</div>
-
 <div id="app">
   <!-- Header -->
   <header class="glass header">
@@ -118,7 +113,11 @@
     <!-- Main -->
     <main class="main">
       <div class="glass toolbar">
-        <label class="search-box">
+        <div class="page-tabs" role="tablist" aria-label="Library or Discover">
+          <button id="tab-library" class="active" role="tab" aria-selected="true"><svg class="ic sm"><use href="#i-layers"/></svg>Library</button>
+          <button id="tab-discover" role="tab" aria-selected="false"><svg class="ic sm"><use href="#i-search"/></svg>Discover</button>
+        </div>
+        <label class="search-box" id="library-search-box">
           <svg class="ic"><use href="#i-search"/></svg>
           <input id="search" type="search" placeholder="Search torrents, categories, tags…" autocomplete="off" />
           <kbd class="hide-md">/</kbd>
@@ -143,7 +142,23 @@
         </div>
       </div>
 
-      <div class="list-meta">
+      <section id="discover" class="discover" hidden aria-label="Discover legal torrents">
+        <div class="glass discover-head">
+          <h2>Discover legal torrents</h2>
+          <p>A built-in catalogue of free, legal torrents from official sources: Linux installers, public-domain and Creative Commons films, and open-source software. One click adds the official .torrent or magnet link. Always verify ISO checksums from the project website after downloading.</p>
+          <div class="discover-tools">
+            <label class="search-box">
+              <svg class="ic"><use href="#i-search"/></svg>
+              <input id="discover-search" type="search" placeholder="Search the catalogue…" autocomplete="off" />
+            </label>
+          </div>
+          <div class="cat-chips" id="discover-cats" style="margin-top:12px"></div>
+          <p class="muted" id="discover-summary" style="margin-top:10px"></p>
+        </div>
+        <div id="discover-grid" class="discover-grid"></div>
+      </section>
+
+      <div class="list-meta" id="list-meta">
         <span id="list-summary">Loading…</span>
         <span id="active-filter-label"></span>
       </div>
@@ -154,7 +169,10 @@
         <span class="empty-mark"><svg class="ic xl"><use href="#i-magnet"/></svg></span>
         <h2 id="empty-title">No torrents yet</h2>
         <p id="empty-text">Add a magnet link, a .torrent file, or a URL to get started. You can also drag &amp; drop a .torrent file anywhere.</p>
-        <button class="btn primary" id="empty-add"><svg class="ic"><use href="#i-plus"/></svg>Add torrent</button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+          <button class="btn primary" id="empty-add"><svg class="ic"><use href="#i-plus"/></svg>Add torrent</button>
+          <button class="btn ghost" id="empty-discover"><svg class="ic"><use href="#i-search"/></svg>Browse Discover</button>
+        </div>
       </div>
     </main>
   </div>
@@ -183,9 +201,10 @@
     </div>
     <div class="modal-body">
       <label class="field">
-        <span>Magnet link, URL, or file path</span>
+        <span>Magnet link, direct .torrent URL, info-hash, or file path</span>
         <textarea id="add-source" rows="3" placeholder="magnet:?xt=urn:btih:…  ·  https://…/file.torrent  ·  /path/to/file.torrent" spellcheck="false"></textarea>
       </label>
+      <p class="add-help"><strong>Not a website address.</strong> A torrent site or search page (for example bitsearch.eu) is not a torrent. Open the result on that site, copy its <strong>magnet link</strong> (starts with <code>magnet:?xt=urn:btih:</code>) or download its <strong>.torrent file</strong>, then paste or choose it here. Or use the built-in <strong>Discover</strong> catalogue for legal torrents.</p>
       <div class="or-row"><span></span>or pick a .torrent file<span></span></div>
       <div class="file-pick-row">
         <label class="btn ghost file-btn">

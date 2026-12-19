@@ -296,6 +296,69 @@ fn ensure_writable_dir(dir: &Path) -> bool {
     }
 }
 
+/// Human-readable rejection for inputs that cannot be a torrent — most
+/// importantly a torrent website / search page URL (e.g. bitsearch.eu)
+/// pasted instead of a magnet link or direct .torrent URL.
+/// Returns None when the source looks addable.
+pub fn validate_source(source: &str) -> Option<String> {
+    let src = source.trim();
+    if src.is_empty() {
+        return Some(
+            "Paste a magnet link, a direct .torrent URL, an info-hash, or choose a .torrent file."
+                .into(),
+        );
+    }
+    let lower = src.to_ascii_lowercase();
+    if lower.starts_with("magnet:?") {
+        return if lower.contains("xt=urn:btih:") {
+            None
+        } else {
+            Some("That magnet link has no info-hash (xt=urn:btih:…). Copy the full magnet link from the site.".into())
+        };
+    }
+    if src.len() == 40 && src.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None; // bare info-hash
+    }
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        let path = lower.split(['?', '#']).next().unwrap_or("");
+        if path.ends_with(".torrent") || lower.contains(".torrent?") {
+            return None;
+        }
+        let host = src
+            .split("://")
+            .nth(1)
+            .unwrap_or("")
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or("that site")
+            .trim_start_matches("www.");
+        return Some(format!(
+            "“{host}” is a website, not a torrent. GlassTorrent cannot add a torrent site or search page. \
+             Open the result on {host}, copy its magnet link (starts with magnet:?xt=urn:btih:) or download \
+             its .torrent file, then paste or choose it here. For legal torrents, try the Discover tab."
+        ));
+    }
+    // Bare domain like bitsearch.eu or bitsearch.eu/search?q=…
+    let first = src.split('/').next().unwrap_or("");
+    if first.contains('.')
+        && !lower.ends_with(".torrent")
+        && first
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && first
+            .rsplit('.')
+            .next()
+            .is_some_and(|tld| tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic()))
+        && !Path::new(src).exists()
+    {
+        return Some(format!(
+            "“{first}” looks like a website address, not a torrent. Paste a magnet link \
+             (starts with magnet:?xt=urn:btih:) or a direct .torrent file URL instead."
+        ));
+    }
+    None
+}
+
 impl Engine {
     /// `data_dir` holds settings/store/session persistence.
     /// `default_download_dir` is used when settings has no download_dir.
@@ -462,6 +525,9 @@ impl Engine {
     /// Magnet link, http(s) .torrent URL, bare info-hash, or local .torrent path.
     pub async fn add_source(&self, source: &str, opts: AddOpts) -> Result<TorrentView> {
         let source = source.trim();
+        if let Some(problem) = validate_source(source) {
+            anyhow::bail!("{problem}");
+        }
         if source.starts_with("magnet:")
             || source.starts_with("http://")
             || source.starts_with("https://")
@@ -526,6 +592,9 @@ impl Engine {
 
     pub async fn inspect_source(&self, source: &str) -> Result<InspectResult> {
         let source = source.trim();
+        if let Some(problem) = validate_source(source) {
+            anyhow::bail!("{problem}");
+        }
         if Path::new(source).exists() && !source.starts_with("magnet:") {
             let bytes = std::fs::read(source)?;
             self.inspect_internal(AddTorrent::from_bytes(bytes)).await
@@ -1244,6 +1313,25 @@ mod tests {
         assert_eq!(items[0].0, "Ubuntu 24.04 ISO");
         assert!(items[0].1.starts_with("magnet:?xt=urn:btih:abc&dn="));
         assert_eq!(items[1].1, "https://example.com/x.torrent");
+    }
+
+    #[test]
+    fn validate_source_rejects_websites() {
+        // Website / search-page URLs get the explanatory error.
+        let e = validate_source("https://bitsearch.eu/search?q=ubuntu").unwrap();
+        assert!(e.contains("bitsearch.eu") && e.contains("magnet"), "{e}");
+        assert!(validate_source("bitsearch.eu").unwrap().contains("website"));
+        assert!(validate_source("https://example.com/page.html").is_some());
+        // Real torrent sources pass.
+        assert!(
+            validate_source("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")
+                .is_none()
+        );
+        assert!(validate_source("https://releases.ubuntu.com/26.04/ubuntu.iso.torrent").is_none());
+        assert!(validate_source("0123456789abcdef0123456789abcdef01234567").is_none());
+        assert!(validate_source("/home/user/file.torrent").is_none());
+        assert!(validate_source("magnet:?dn=no-hash").is_some());
+        assert!(validate_source("").is_some());
     }
 
     #[test]
