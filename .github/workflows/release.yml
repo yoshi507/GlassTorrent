@@ -1,0 +1,232 @@
+name: Release
+
+# Cut a release by pushing a tag:  git tag v0.1.0 && git push origin v0.1.0
+# workflow_dispatch is a manual fallback: it publishes to the v0.1.0 tag
+# (a branch name must never become the release tag, so the tag is resolved
+# explicitly below instead of blindly using github.ref_name).
+"on":
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Pinned to 22.04 for a low glibc floor (2.35), so the .deb and
+          # AppImage run on e.g. Linux Mint noble-based (glibc 2.39).
+          - platform: ubuntu-22.04
+            rust-targets: ""
+            args: "--bundles deb,appimage"
+          - platform: windows-latest
+            rust-targets: ""
+            args: "--bundles nsis,msi"
+          - platform: macos-latest
+            rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin"
+            args: "--target universal-apple-darwin --bundles dmg,app"
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Icons are generated, not committed: draw the 1024x1024 source PNG,
+      # then let the Tauri CLI fan it out into src-tauri/icons/*.
+      # (No package-lock.json is committed yet, hence `npm install`, not ci.)
+      - name: Generate app icons
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip pillow
+          python scripts/make_icons.py
+          npm install
+          npx tauri icon src-tauri/app-icon.png
+
+      - name: Build and publish desktop bundles
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: "GlassTorrent ${{ env.RELEASE_TAG }}"
+          releaseBody: |
+            GlassTorrent ${{ env.RELEASE_TAG }}
+
+            Download the installer for your platform below:
+            - **Linux**: `.deb` (Debian/Ubuntu/Mint) or `.AppImage` (portable)
+            - **Windows**: NSIS `.exe` or `.msi` — unsigned, so SmartScreen may warn: *More info → Run anyway*
+            - **macOS**: universal `.dmg` (Intel + Apple Silicon) — unsigned, so right-click the app → *Open* the first time
+            - **Android**: debug-signed `.apk` — installable as-is, but updating to a later build may require uninstalling first (see README)
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
+
+  android:
+    name: Android (debug-signed APK)
+    # Run after desktop so the GitHub Release already exists to upload into.
+    # `always()` still lets the APK ship if one desktop leg failed.
+    needs: desktop
+    if: ${{ always() }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages + NDK 26
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "ndk;26.1.10909125"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
+
+      - name: Install Rust (stable) + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      # Icons are generated, not committed (same as desktop).
+      - name: Generate app icons
+        run: |
+          python -m pip install --upgrade pip pillow
+          python scripts/make_icons.py
+          npm install
+          npx tauri icon src-tauri/app-icon.png
+
+      # Reads product name + identifier (com.yoshi507.glasstorrent) from
+      # src-tauri/tauri.conf.json. --ci skips prompts; Rust targets are
+      # already installed above, so skip re-installing them.
+      - name: Initialise Android project
+        run: npx tauri android init --ci --skip-targets-install
+
+      - name: Patch AndroidManifest permissions
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          manifests = list(pathlib.Path("src-tauri/gen/android").rglob("AndroidManifest.xml"))
+          # The app module manifest is the one with an <application> element.
+          target = None
+          for path in manifests:
+              if "<application" in path.read_text(encoding="utf-8"):
+                  target = path
+                  break
+          if target is None:
+              sys.exit(f"No app AndroidManifest.xml found under src-tauri/gen/android (saw: {manifests})")
+
+          text = target.read_text(encoding="utf-8")
+          wanted = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.POST_NOTIFICATIONS",
+          ]
+          missing = [p for p in wanted if p not in text]
+          if missing:
+              block = "".join(
+                  f'    <uses-permission android:name="{p}" />\n' for p in missing
+              )
+              text, n = re.subn(r"(?m)^([ \t]*<application\b)", block + r"\1", text, count=1)
+              if n != 1:
+                  sys.exit("AndroidManifest.xml has no <application> element to patch before")
+              target.write_text(text, encoding="utf-8")
+          print(f"{target}: permissions now present: {wanted}")
+          PY
+
+      # Debug build = signed with the Android debug key, so the APK installs
+      # directly (no Play Store / release keystore needed). Caveat: a future
+      # release-signed build has a different signature, so users may need to
+      # uninstall before updating. See README "Signing caveats".
+      - name: Build debug APK
+        run: npx tauri android build --apk --debug
+
+      - name: Collect APK
+        id: apk
+        run: |
+          set -euo pipefail
+          APK="$(find src-tauri/gen/android -type f -name '*.apk' -path '*debug*' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "No debug APK found. All APKs under src-tauri/gen/android:"
+            find src-tauri/gen/android -type f -name '*.apk' || true
+            exit 1
+          fi
+          DEST="GlassTorrent-${RELEASE_TAG}-android-debug.apk"
+          cp "$APK" "$DEST"
+          ls -lh "$DEST"
+          echo "path=$DEST" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --title "GlassTorrent $RELEASE_TAG" \
+              --notes "GlassTorrent $RELEASE_TAG"
+          fi
+          gh release upload "$RELEASE_TAG" "${{ steps.apk.outputs.path }}" --clobber
+
+      - name: Upload APK as workflow artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: glasstorrent-android-debug-apk
+          if-no-files-found: error
+          path: ${{ steps.apk.outputs.path }}
