@@ -1066,6 +1066,49 @@ impl Engine {
         Ok(view)
     }
 
+    /// Fetch a .torrent over http(s) ourselves instead of letting
+    /// librqbit do it: librqbit's HTTPS client uses
+    /// rustls-platform-verifier, which on Android needs JNI context
+    /// initialisation we never do — Discover .torrent URL adds hung
+    /// forever on Android with no error. Our reqwest uses webpki
+    /// roots (works everywhere) and has a hard timeout.
+    async fn fetch_torrent_bytes(&self, url: &str) -> Result<Vec<u8>> {
+        self.log(&format!("fetching .torrent url={url}"));
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(15))
+            .user_agent(concat!("GlassTorrent/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .context("building HTTP client")?;
+        let resp = client
+            .get(url)
+            .send()
+            .await
+            .with_context(|| format!("downloading .torrent from {url}"))?;
+        let status = resp.status();
+        if !status.is_success() {
+            anyhow::bail!("downloading .torrent from {url} failed: HTTP {status}");
+        }
+        let bytes = resp
+            .bytes()
+            .await
+            .with_context(|| format!("reading .torrent from {url}"))?;
+        if bytes.len() > 20 * 1024 * 1024 {
+            anyhow::bail!(
+                ".torrent from {url} is implausibly large ({} bytes)",
+                bytes.len()
+            );
+        }
+        if !bytes.starts_with(b"d") {
+            anyhow::bail!(
+                "{url} did not return a .torrent file ({} bytes) — it may be a web page; paste a magnet link or a direct .torrent URL instead",
+                bytes.len()
+            );
+        }
+        self.log(&format!("fetched .torrent url={url} bytes={}", bytes.len()));
+        Ok(bytes.to_vec())
+    }
+
     /// Magnet link, http(s) .torrent URL, bare info-hash, or local .torrent path.
     pub async fn add_source(&self, source: &str, opts: AddOpts) -> Result<TorrentView> {
         let source = source.trim();
@@ -1094,12 +1137,12 @@ impl Engine {
                 return self.reconcile_existing(handle, opts).await;
             }
         }
-        if source.starts_with("magnet:")
-            || source.starts_with("http://")
-            || source.starts_with("https://")
-        {
+        if source.starts_with("magnet:") {
             self.add_internal(AddTorrent::from_url(source.to_string()), opts)
                 .await
+        } else if source.starts_with("http://") || source.starts_with("https://") {
+            let bytes = self.fetch_torrent_bytes(source).await?;
+            self.add_internal(AddTorrent::from_bytes(bytes), opts).await
         } else if Path::new(source).exists() {
             let bytes = std::fs::read(source).context("reading .torrent file")?;
             self.add_internal(AddTorrent::from_bytes(bytes), opts).await
@@ -1169,6 +1212,9 @@ impl Engine {
         }
         if Path::new(source).exists() && !source.starts_with("magnet:") {
             let bytes = std::fs::read(source)?;
+            self.inspect_internal(AddTorrent::from_bytes(bytes)).await
+        } else if source.starts_with("http://") || source.starts_with("https://") {
+            let bytes = self.fetch_torrent_bytes(source).await?;
             self.inspect_internal(AddTorrent::from_bytes(bytes)).await
         } else {
             self.inspect_internal(AddTorrent::from_url(source.to_string()))
