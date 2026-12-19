@@ -176,6 +176,36 @@ jobs:
       - name: Build x86_64 debug APK
         run: npx tauri android build --debug --apk --target x86_64
 
+      - name: Write emulator smoke script
+        run: |
+          cat > android-smoke.sh <<'EOS'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          APK="$(find src-tauri/gen/android -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "No APK found under src-tauri/gen/android:"
+            find src-tauri/gen/android -type f -name '*.apk' || true
+            exit 1
+          fi
+          echo "Installing $APK"
+          adb install -r "$APK"
+          adb logcat -c
+          adb shell am start -n com.yoshi507.glasstorrent/.MainActivity
+          sleep 10
+          if adb shell pidof com.yoshi507.glasstorrent; then
+            echo "GlassTorrent is running after launch"
+          else
+            echo "GlassTorrent died after launch; logcat:"
+            adb logcat -d | tail -n 200
+            exit 1
+          fi
+          if adb logcat -d | grep -iE 'FATAL EXCEPTION|panic|failed to start GlassTorrent'; then
+            echo "Crash markers found in logcat"
+            exit 1
+          fi
+          EOS
+          chmod +x android-smoke.sh
+
       - name: Launch in emulator and assert the app stays alive
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -183,18 +213,4 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: |
-            APK="$(find src-tauri/gen/android -type f -name '*.apk' -path '*debug*' | head -n 1)"
-            echo "Installing $APK"
-            adb install -r "$APK"
-            adb logcat -c
-            adb shell am start -n com.yoshi507.glasstorrent/.MainActivity
-            sleep 10
-            if adb shell pidof com.yoshi507.glasstorrent; then
-              echo "GlassTorrent is running after launch"
-            else
-              echo "GlassTorrent died after launch; logcat:"
-              adb logcat -d | tail -n 200
-              exit 1
-            fi
-            adb logcat -d | grep -iE 'FATAL EXCEPTION|panic|failed to start GlassTorrent' && exit 1 || true
+          script: bash android-smoke.sh
