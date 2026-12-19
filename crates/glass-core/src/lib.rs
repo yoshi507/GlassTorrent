@@ -70,11 +70,26 @@ impl Default for Settings {
             extra_trackers: String::new(),
             peer_limit: 200,
             categories: vec![
-                Category { name: "Movies".into(), path: String::new() },
-                Category { name: "Music".into(), path: String::new() },
-                Category { name: "Games".into(), path: String::new() },
-                Category { name: "Software".into(), path: String::new() },
-                Category { name: "Books".into(), path: String::new() },
+                Category {
+                    name: "Movies".into(),
+                    path: String::new(),
+                },
+                Category {
+                    name: "Music".into(),
+                    path: String::new(),
+                },
+                Category {
+                    name: "Games".into(),
+                    path: String::new(),
+                },
+                Category {
+                    name: "Software".into(),
+                    path: String::new(),
+                },
+                Category {
+                    name: "Books".into(),
+                    path: String::new(),
+                },
             ],
         }
     }
@@ -267,6 +282,20 @@ impl Default for AddOpts {
     }
 }
 
+fn ensure_writable_dir(dir: &Path) -> bool {
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(".glasstorrent-write-probe");
+    match std::fs::write(&probe, b"ok") {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
 impl Engine {
     /// `data_dir` holds settings/store/session persistence.
     /// `default_download_dir` is used when settings has no download_dir.
@@ -278,11 +307,23 @@ impl Engine {
         } else {
             PathBuf::from(settings.download_dir.trim())
         };
-        std::fs::create_dir_all(&download_dir).ok();
+        // Android scoped storage makes the public Download folder
+        // unwritable without a permission this app does not hold. Never
+        // hand librqbit a folder we cannot actually write to: probe it
+        // and fall back to app-private storage.
+        let download_dir = if ensure_writable_dir(&download_dir) {
+            download_dir
+        } else {
+            let fallback = data_dir.join("Downloads");
+            let _ = ensure_writable_dir(&fallback);
+            fallback
+        };
 
         let mut listener = ListenerOptions::default();
         listener.listen_addr = (std::net::Ipv4Addr::UNSPECIFIED, settings.listen_port).into();
-        listener.enable_upnp_port_forwarding = true;
+        // UPnP/LSD use multicast, which Android gates behind extra
+        // permissions; they must never be able to kill startup there.
+        listener.enable_upnp_port_forwarding = !cfg!(target_os = "android");
 
         let trackers: HashSet<url::Url> = settings
             .extra_tracker_list()
@@ -290,27 +331,48 @@ impl Engine {
             .filter_map(|t| url::Url::parse(t).ok())
             .collect();
 
-        let opts = SessionOptions {
-            dht: if settings.enable_dht {
-                Some(DhtSessionConfig::default())
+        // DHT persistence must be OFF: librqbit's default persistence
+        // config resolves an OS configuration directory, which does
+        // not exist on Android, so session creation failed there and
+        // the app crashed instantly on launch (v0.1.1). DHT itself
+        // still runs; only routing-table persistence is skipped.
+        let make_opts = |safe_mode: bool| SessionOptions {
+            dht: if settings.enable_dht && !safe_mode {
+                Some(DhtSessionConfig {
+                    bootstrap_addrs: None,
+                    port: None,
+                    persistence: None,
+                })
             } else {
                 None
             },
             disable_trackers: !settings.enable_trackers,
+            disable_local_service_discovery: cfg!(target_os = "android") || safe_mode,
+            ipv4_only: cfg!(target_os = "android"),
             fastresume: true,
             persistence: Some(SessionPersistenceConfig::Json {
                 folder: Some(data_dir.join("session")),
             }),
-            listen: Some(listener),
+            listen: if safe_mode {
+                None
+            } else {
+                Some(listener.clone())
+            },
             ratelimits: settings.limits(),
-            trackers,
+            trackers: trackers.clone(),
             peer_limit: Some(settings.peer_limit.max(10)),
             client_name_and_version: Some(format!("GlassTorrent {}", env!("CARGO_PKG_VERSION"))),
             ..Default::default()
         };
-        let session = Session::new_with_opts(download_dir.clone(), opts)
-            .await
-            .context("starting torrent session")?;
+        let session = match Session::new_with_opts(download_dir.clone(), make_opts(false)).await {
+            Ok(session) => session,
+            Err(first) => {
+                eprintln!("GlassTorrent: session start failed ({first:#}); retrying in safe mode");
+                Session::new_with_opts(download_dir.clone(), make_opts(true))
+                    .await
+                    .context("starting torrent session (safe mode)")?
+            }
+        };
         let store = Store::load(&data_dir.join("store.json"));
         Ok(Arc::new(Self {
             session,
@@ -338,7 +400,9 @@ impl Engine {
         settings.save(&self.data_dir.join("settings.json"))?;
         // Live-apply speed limits; listen port / DHT apply on next start.
         let limits = settings.limits();
-        self.session.ratelimits.set_download_bps(limits.download_bps);
+        self.session
+            .ratelimits
+            .set_download_bps(limits.download_bps);
         self.session.ratelimits.set_upload_bps(limits.upload_bps);
         *self.settings.lock().await = settings;
         Ok(())
@@ -398,8 +462,12 @@ impl Engine {
     /// Magnet link, http(s) .torrent URL, bare info-hash, or local .torrent path.
     pub async fn add_source(&self, source: &str, opts: AddOpts) -> Result<TorrentView> {
         let source = source.trim();
-        if source.starts_with("magnet:") || source.starts_with("http://") || source.starts_with("https://") {
-            self.add_internal(AddTorrent::from_url(source.to_string()), opts).await
+        if source.starts_with("magnet:")
+            || source.starts_with("http://")
+            || source.starts_with("https://")
+        {
+            self.add_internal(AddTorrent::from_url(source.to_string()), opts)
+                .await
         } else if Path::new(source).exists() {
             let bytes = std::fs::read(source).context("reading .torrent file")?;
             self.add_internal(AddTorrent::from_bytes(bytes), opts).await
@@ -462,7 +530,8 @@ impl Engine {
             let bytes = std::fs::read(source)?;
             self.inspect_internal(AddTorrent::from_bytes(bytes)).await
         } else {
-            self.inspect_internal(AddTorrent::from_url(source.to_string())).await
+            self.inspect_internal(AddTorrent::from_url(source.to_string()))
+                .await
         }
     }
 
@@ -502,8 +571,12 @@ impl Engine {
                 live.download_speed.as_bytes(),
                 live.upload_speed.as_bytes(),
                 if live.download_speed.as_bytes() > 0 && stats.total_bytes > stats.progress_bytes {
-                    Some((stats.total_bytes - stats.progress_bytes) / live.download_speed.as_bytes())
-                } else { None },
+                    Some(
+                        (stats.total_bytes - stats.progress_bytes) / live.download_speed.as_bytes(),
+                    )
+                } else {
+                    None
+                },
                 live.snapshot.peer_stats.live,
                 live.snapshot.peer_stats.live_seeders,
             ),
@@ -512,11 +585,17 @@ impl Engine {
         TorrentView {
             id: handle.id(),
             info_hash: hash,
-            name: handle.name().unwrap_or_else(|| "Resolving metadata…".into()),
+            name: handle
+                .name()
+                .unwrap_or_else(|| "Resolving metadata…".into()),
             state: match stats.state {
                 TorrentStatsState::Initializing { .. } => "initializing",
                 TorrentStatsState::Live => {
-                    if stats.finished { "seeding" } else { "downloading" }
+                    if stats.finished {
+                        "seeding"
+                    } else {
+                        "downloading"
+                    }
                 }
                 TorrentStatsState::Paused => "paused",
                 TorrentStatsState::Error => "error",
@@ -568,9 +647,7 @@ impl Engine {
     }
 
     fn handle(&self, id: usize) -> Result<Arc<librqbit::ManagedTorrent>> {
-        self.session
-            .get(id.into())
-            .context("no such torrent")
+        self.session.get(id.into()).context("no such torrent")
     }
 
     pub async fn pause(&self, id: usize) -> Result<()> {
@@ -599,14 +676,18 @@ impl Engine {
     }
 
     pub async fn pause_all(&self) {
-        let ids: Vec<usize> = self.session.with_torrents(|it| it.map(|(id, _)| id).collect());
+        let ids: Vec<usize> = self
+            .session
+            .with_torrents(|it| it.map(|(id, _)| id).collect());
         for id in ids {
             let _ = self.pause(id).await;
         }
     }
 
     pub async fn resume_all(&self) {
-        let ids: Vec<usize> = self.session.with_torrents(|it| it.map(|(id, _)| id).collect());
+        let ids: Vec<usize> = self
+            .session
+            .with_torrents(|it| it.map(|(id, _)| id).collect());
         for id in ids {
             let _ = self.resume(id).await;
         }
@@ -653,9 +734,7 @@ impl Engine {
     /// download; then normal; "low" last; "skip" never.
     async fn apply_staged_priority(&self, h: &Arc<librqbit::ManagedTorrent>) {
         let view = self.view_of(h).await;
-        if view.files.is_empty()
-            || view.files.iter().all(|f| f.priority == "normal")
-        {
+        if view.files.is_empty() || view.files.iter().all(|f| f.priority == "normal") {
             return;
         }
         let incomplete = |p: &str| {
@@ -665,7 +744,11 @@ impl Engine {
                 .any(|f| f.progress < f.size)
         };
         let wanted: Vec<usize> = if incomplete("high") {
-            view.files.iter().filter(|f| f.priority == "high").map(|f| f.index).collect()
+            view.files
+                .iter()
+                .filter(|f| f.priority == "high")
+                .map(|f| f.index)
+                .collect()
         } else if incomplete("normal") {
             view.files
                 .iter()
@@ -673,7 +756,11 @@ impl Engine {
                 .map(|f| f.index)
                 .collect()
         } else {
-            view.files.iter().filter(|f| f.priority != "skip").map(|f| f.index).collect()
+            view.files
+                .iter()
+                .filter(|f| f.priority != "skip")
+                .map(|f| f.index)
+                .collect()
         };
         let set: HashSet<usize> = wanted.into_iter().collect();
         let _ = self.session.update_only_files(h, &set).await;
@@ -700,9 +787,15 @@ impl Engine {
 
     pub async fn move_queue(&self, id: usize, direction: &str) -> Result<()> {
         let state = self.state().await;
-        let mut order: Vec<(usize, String)> =
-            state.torrents.iter().map(|t| (t.id, t.info_hash.clone())).collect();
-        let pos = order.iter().position(|(tid, _)| *tid == id).context("no such torrent")?;
+        let mut order: Vec<(usize, String)> = state
+            .torrents
+            .iter()
+            .map(|t| (t.id, t.info_hash.clone()))
+            .collect();
+        let pos = order
+            .iter()
+            .position(|(tid, _)| *tid == id)
+            .context("no such torrent")?;
         let swap = match direction {
             "up" if pos > 0 => pos - 1,
             "down" if pos + 1 < order.len() => pos + 1,
@@ -769,7 +862,13 @@ impl Engine {
             .timeout(Duration::from_secs(30))
             .user_agent("GlassTorrent RSS")
             .build()?;
-        let text = client.get(&feed.url).send().await?.error_for_status()?.text().await?;
+        let text = client
+            .get(&feed.url)
+            .send()
+            .await?
+            .error_for_status()?
+            .text()
+            .await?;
         let items = parse_rss_items(&text);
         let mut events = Vec::new();
         for (title, link) in items {
@@ -898,7 +997,10 @@ impl Engine {
         let bytes = result.as_bytes().context("serialising torrent")?;
         let info_hash = result.info_hash().as_string();
         // Save the .torrent next to the data / in download dir.
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "torrent".into());
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "torrent".into());
         let torrent_path = self.download_dir.join(format!("{name}.torrent"));
         std::fs::write(&torrent_path, &bytes).ok();
         let magnet = {
@@ -924,12 +1026,15 @@ impl Engine {
             let mut store = self.store.lock().await;
             let pos = store.next_queue_pos;
             store.next_queue_pos += 1;
-            store.meta.entry(info_hash.clone()).or_insert_with(|| TorrentMeta {
-                added_at: now_secs(),
-                queue_pos: pos,
-                tags: vec!["created".into()],
-                ..Default::default()
-            });
+            store
+                .meta
+                .entry(info_hash.clone())
+                .or_insert_with(|| TorrentMeta {
+                    added_at: now_secs(),
+                    queue_pos: pos,
+                    tags: vec!["created".into()],
+                    ..Default::default()
+                });
             drop(store);
             self.save_store().await;
         }

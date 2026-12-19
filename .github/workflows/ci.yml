@@ -91,3 +91,110 @@ jobs:
             target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/appimage/*.AppImage
+
+  android-smoke:
+    name: Android emulator launch smoke test
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK packages + NDK 26
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
+
+      - name: Install Rust (stable) + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Generate app icons
+        run: |
+          python -m pip install --upgrade pip pillow
+          python scripts/make_icons.py
+          npm install
+          npx tauri icon src-tauri/app-icon.png
+
+      - name: Initialise Android project
+        run: npx tauri android init --ci --skip-targets-install
+
+      - name: Patch AndroidManifest permissions
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, re, sys
+          manifests = list(pathlib.Path("src-tauri/gen/android").rglob("AndroidManifest.xml"))
+          target = next((p for p in manifests if "<application" in p.read_text(encoding="utf-8")), None)
+          if target is None:
+              sys.exit(f"No app AndroidManifest.xml found (saw: {manifests})")
+          text = target.read_text(encoding="utf-8")
+          wanted = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.POST_NOTIFICATIONS"]
+          missing = [p for p in wanted if p not in text]
+          if missing:
+              block = "".join(f'    <uses-permission android:name="{p}" />\n' for p in missing)
+              text, n = re.subn(r"(?m)^([ \t]*<application\b)", block + r"\1", text, count=1)
+              if n != 1:
+                  sys.exit("AndroidManifest.xml has no <application> element")
+              target.write_text(text, encoding="utf-8")
+          print(f"{target}: permissions present: {wanted}")
+          PYEOF
+
+      # x86_64 debug APK purely so the emulator can install it; the
+      # shipped release APK is arm64 (see release.yml).
+      - name: Build x86_64 debug APK
+        run: npx tauri android build --debug --apk --target x86_64
+
+      - name: Launch in emulator and assert the app stays alive
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            APK="$(find src-tauri/gen/android -type f -name '*.apk' -path '*debug*' | head -n 1)"
+            echo "Installing $APK"
+            adb install -r "$APK"
+            adb logcat -c
+            adb shell am start -n com.yoshi507.glasstorrent/.MainActivity
+            sleep 10
+            if adb shell pidof com.yoshi507.glasstorrent; then
+              echo "GlassTorrent is running after launch"
+            else
+              echo "GlassTorrent died after launch; logcat:"
+              adb logcat -d | tail -n 200
+              exit 1
+            fi
+            adb logcat -d | grep -iE 'FATAL EXCEPTION|panic|failed to start GlassTorrent' && exit 1 || true
