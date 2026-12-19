@@ -17,7 +17,8 @@ use anyhow::{Context, Result};
 use librqbit::limits::LimitsConfig;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, CreateTorrentOptions, DhtSessionConfig,
-    ListenerOptions, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState,
+    ListenerMode, ListenerOptions, Session, SessionOptions, SessionPersistenceConfig,
+    TorrentStatsState,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
@@ -124,6 +125,35 @@ impl Settings {
     }
 }
 
+/// Well-known public trackers added to EVERY torrent (on top of any
+/// trackers in the torrent/magnet and the user's extra trackers).
+/// Without these, a magnet link with no tr= parameters relies on DHT
+/// alone for peer discovery, which can stall at 0 peers for a long
+/// time on mobile networks (the Android "nothing downloads, no error"
+/// report on v0.2.2).
+pub const DEFAULT_TRACKERS: &[&str] = &[
+    "udp://tracker.opentrackr.org:1337/announce",
+    "udp://open.stealth.si:80/announce",
+    "udp://tracker.torrent.eu.org:451/announce",
+    "udp://tracker.bittor.pw:1337/announce",
+    "udp://public.popcorn-tracker.org:6969/announce",
+    "udp://tracker.dler.org:6969/announce",
+    "udp://exodus.desync.com:6969/announce",
+    "udp://open.demonii.com:1337/announce",
+    "https://tracker.tamersunion.org:443/announce",
+    "http://tracker.openbittorrent.com:80/announce",
+];
+
+/// Explicit DHT bootstrap nodes (hostnames resolve on Android via the
+/// system resolver; librqbit's built-in defaults are the same family,
+/// but naming them here makes the config visible in diagnostics).
+pub const DHT_BOOTSTRAP: &[&str] = &[
+    "router.bittorrent.com:6881",
+    "dht.transmissionbt.com:6881",
+    "router.utorrent.com:6881",
+    "dht.libtorrent.org:25401",
+];
+
 // ------------------------------------------------------------------- store
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -210,6 +240,9 @@ pub struct TorrentView {
     pub ratio_limit: Option<f64>,
     pub output_folder: String,
     pub error: Option<String>,
+    /// Plain-words status, e.g. why nothing is moving yet.
+    pub status_detail: String,
+    pub added_at: u64,
     pub files: Vec<FileView>,
 }
 
@@ -236,6 +269,18 @@ pub struct StateView {
     pub rss_feeds: Vec<RssFeed>,
     pub stats: GlobalStats,
     pub categories: Vec<Category>,
+    pub diagnostics: Diagnostics,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Diagnostics {
+    pub version: String,
+    pub download_dir: String,
+    pub listen_port: Option<u16>,
+    pub dht_enabled: bool,
+    pub trackers_enabled: bool,
+    pub default_trackers: usize,
+    pub log_path: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -260,6 +305,8 @@ pub struct Engine {
     store: Mutex<Store>,
     data_dir: PathBuf,
     download_dir: PathBuf,
+    /// info_hash -> (progress_bytes, unix secs when progress last changed)
+    progress_seen: Mutex<HashMap<String, (u64, u64)>>,
 }
 
 pub struct AddOpts {
@@ -383,16 +430,28 @@ impl Engine {
         };
 
         let mut listener = ListenerOptions::default();
+        // TCP + uTP: outgoing uTP needs the listener's uTP socket, and
+        // many peers (especially behind NAT / on mobile) are reachable
+        // over uTP when TCP connect fails. TCP-only could leave a
+        // torrent sitting at 0 peers with no error.
+        listener.mode = ListenerMode::TcpAndUtp;
         listener.listen_addr = (std::net::Ipv4Addr::UNSPECIFIED, settings.listen_port).into();
         // UPnP/LSD use multicast, which Android gates behind extra
         // permissions; they must never be able to kill startup there.
         listener.enable_upnp_port_forwarding = !cfg!(target_os = "android");
 
-        let trackers: HashSet<url::Url> = settings
+        let mut trackers: HashSet<url::Url> = settings
             .extra_tracker_list()
             .iter()
             .filter_map(|t| url::Url::parse(t).ok())
             .collect();
+        if settings.enable_trackers {
+            for t in DEFAULT_TRACKERS {
+                if let Ok(u) = url::Url::parse(t) {
+                    trackers.insert(u);
+                }
+            }
+        }
 
         // DHT persistence must be OFF: librqbit's default persistence
         // config resolves an OS configuration directory, which does
@@ -402,7 +461,9 @@ impl Engine {
         let make_opts = |safe_mode: bool| SessionOptions {
             dht: if settings.enable_dht && !safe_mode {
                 Some(DhtSessionConfig {
-                    bootstrap_addrs: None,
+                    bootstrap_addrs: Some(
+                        DHT_BOOTSTRAP.iter().map(|a| a.to_string()).collect(),
+                    ),
                     port: None,
                     persistence: None,
                 })
@@ -437,17 +498,55 @@ impl Engine {
             }
         };
         let store = Store::load(&data_dir.join("store.json"));
-        Ok(Arc::new(Self {
+        let engine = Arc::new(Self {
             session,
             settings: Mutex::new(settings),
             store: Mutex::new(store),
             data_dir,
             download_dir,
-        }))
+            progress_seen: Mutex::new(HashMap::new()),
+        });
+        {
+            let st = engine.settings.lock().await.clone();
+            engine.log(&format!(
+                "engine started version={} download_dir={} listen_port={:?} dht={} trackers={} default_trackers={}",
+                env!("CARGO_PKG_VERSION"),
+                engine.download_dir.display(),
+                engine.listen_port(),
+                st.enable_dht,
+                st.enable_trackers,
+                DEFAULT_TRACKERS.len(),
+            ));
+        }
+        Ok(engine)
     }
 
     pub fn listen_port(&self) -> Option<u16> {
         self.session.listen_addr().map(|a| a.port())
+    }
+
+    pub fn log_path(&self) -> PathBuf {
+        self.data_dir.join("glasstorrent.log")
+    }
+
+    /// Append one timestamped line to glasstorrent.log in the data dir
+    /// (kept small: truncated back when it grows past ~256 KiB).
+    pub fn log(&self, msg: &str) {
+        use std::io::Write;
+        let path = self.log_path();
+        if let Ok(meta) = std::fs::metadata(&path) {
+            if meta.len() > 256 * 1024 {
+                let _ = std::fs::write(&path, "");
+            }
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = writeln!(f, "[{}] {msg}", now_secs());
+        }
+        eprintln!("GlassTorrent: {msg}");
     }
 
     async fn save_store(&self) {
@@ -519,7 +618,13 @@ impl Engine {
             meta.user_paused = opts.paused;
         }
         self.save_store().await;
-        Ok(self.view_of(&handle).await)
+        let view = self.view_of(&handle).await;
+        self.log(&format!(
+            "torrent added id={} hash={} name={:?} state={} total={} peers={} paused={}",
+            view.id, view.info_hash, view.name, view.state, view.total_bytes, view.peers,
+            opts.paused
+        ));
+        Ok(view)
     }
 
     /// Magnet link, http(s) .torrent URL, bare info-hash, or local .torrent path.
@@ -651,25 +756,58 @@ impl Engine {
             ),
             None => (0, 0, None, 0, 0),
         };
+        // Plain-words status so a stalled torrent never looks like
+        // "nothing happens, no error": name the stage it is stuck at.
+        let state_str = match stats.state {
+            TorrentStatsState::Initializing { .. } => "initializing",
+            TorrentStatsState::Live => {
+                if stats.finished { "seeding" } else { "downloading" }
+            }
+            TorrentStatsState::Paused => "paused",
+            TorrentStatsState::Error => "error",
+        };
+        let now = now_secs();
+        let age = now.saturating_sub(meta.added_at);
+        let stall_secs = {
+            let mut seen = self.progress_seen.lock().await;
+            let entry = seen.entry(hash.clone()).or_insert((stats.progress_bytes, now));
+            if entry.0 != stats.progress_bytes {
+                *entry = (stats.progress_bytes, now);
+            }
+            now.saturating_sub(entry.1)
+        };
+        let status_detail = if let Some(e) = &stats.error {
+            format!("Error: {e}")
+        } else if state_str == "paused" {
+            "Paused".into()
+        } else if stats.finished {
+            "Complete — seeding".into()
+        } else if state_str == "initializing" && peers == 0 && age > 20 {
+            format!(
+                "Waiting for metadata — no peers found yet after {age}s. DHT and trackers are still searching; check the connection, or try a torrent with more seeders."
+            )
+        } else if state_str == "initializing" {
+            "Resolving metadata from peers…".into()
+        } else if peers == 0 && stall_secs > 30 {
+            format!(
+                "No peers connected for {stall_secs}s — DHT/trackers still searching. This torrent may have no seeders online, or the network is blocking peer connections."
+            )
+        } else if down_bps == 0 && stall_secs > 60 {
+            format!(
+                "Connected to {peers} peer(s) but no data for {stall_secs}s — seeders may be slow or gone."
+            )
+        } else if down_bps > 0 {
+            "Downloading".into()
+        } else {
+            "Connecting to peers…".into()
+        };
         TorrentView {
             id: handle.id(),
             info_hash: hash,
             name: handle
                 .name()
                 .unwrap_or_else(|| "Resolving metadata…".into()),
-            state: match stats.state {
-                TorrentStatsState::Initializing { .. } => "initializing",
-                TorrentStatsState::Live => {
-                    if stats.finished {
-                        "seeding"
-                    } else {
-                        "downloading"
-                    }
-                }
-                TorrentStatsState::Paused => "paused",
-                TorrentStatsState::Error => "error",
-            }
-            .into(),
+            state: state_str.into(),
             progress_bytes: stats.progress_bytes,
             total_bytes: stats.total_bytes,
             uploaded_bytes: stats.uploaded_bytes,
@@ -685,6 +823,8 @@ impl Engine {
             ratio_limit: meta.ratio_limit,
             output_folder: handle.output_folder().to_string_lossy().into_owned(),
             error: stats.error,
+            status_detail,
+            added_at: meta.added_at,
             files,
         }
     }
@@ -706,12 +846,26 @@ impl Engine {
         };
         let settings = self.settings.lock().await.clone();
         let rss_feeds = self.store.lock().await.rss_feeds.clone();
+        let diagnostics = Diagnostics {
+            version: env!("CARGO_PKG_VERSION").into(),
+            download_dir: self.download_dir.to_string_lossy().into_owned(),
+            listen_port: self.listen_port(),
+            dht_enabled: settings.enable_dht,
+            trackers_enabled: settings.enable_trackers,
+            default_trackers: if settings.enable_trackers {
+                DEFAULT_TRACKERS.len()
+            } else {
+                0
+            },
+            log_path: self.log_path().to_string_lossy().into_owned(),
+        };
         StateView {
             categories: settings.categories.clone(),
             torrents,
             settings,
             rss_feeds,
             stats,
+            diagnostics,
         }
     }
 
@@ -1300,6 +1454,20 @@ fn decode_entities(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_trackers_and_dht_bootstrap_are_valid() {
+        assert!(DEFAULT_TRACKERS.len() >= 8);
+        for t in DEFAULT_TRACKERS {
+            let u = url::Url::parse(t).unwrap_or_else(|_| panic!("bad tracker {t}"));
+            assert!(matches!(u.scheme(), "udp" | "http" | "https"), "{t}");
+            assert!(u.host_str().is_some(), "{t}");
+        }
+        assert!(DHT_BOOTSTRAP.len() >= 3);
+        for a in DHT_BOOTSTRAP {
+            assert!(a.contains(':'), "{a}");
+        }
+    }
 
     #[test]
     fn rss_parse_magnet_and_enclosure() {

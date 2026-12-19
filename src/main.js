@@ -315,6 +315,7 @@ function cardHtml(t) {
       '<div class="cstat"><span>Uploaded</span><b>' + fmtBytes(t.uploaded_bytes) + "</b></div>" +
       '<div class="cstat"><span>Files</span><b>' + ((t.files || []).filter((f) => f.selected !== false).length) + " / " + (t.files || []).length + "</b></div>" +
     "</div>" +
+    (t.status_detail ? '<div class="card-status">' + esc(t.status_detail) + "</div>" : "") +
     (t.error ? '<div class="card-error">' + icon("alert") + "<span>" + esc(t.error) + "</span></div>" : "") +
     '<div class="card-actions">' + actionsHtml(t, false) + "</div></article>";
 }
@@ -686,6 +687,15 @@ function openRemove(id) {
 /* --- settings --- */
 function fillSettings() {
   const s = app.settings || {};
+  const d = app.diagnostics || {};
+  const diagEl = $("#diagnostics");
+  if (diagEl) diagEl.textContent =
+    "Version: " + (d.version || "?") + "\n" +
+    "Download folder: " + (d.download_dir || "?") + "\n" +
+    "Listen port: " + (d.listen_port != null ? d.listen_port : "not listening") + "\n" +
+    "DHT: " + (d.dht_enabled ? "on" : "off") + " · Trackers: " + (d.trackers_enabled ? "on" : "off") +
+    " · Default trackers: " + (d.default_trackers ?? 0) + "\n" +
+    "Log: " + (d.log_path || "?");
   $("#set-download-dir").value = s.download_dir || "";
   $("#set-watched-folder").value = s.watched_folder || "";
   $("#set-listen-port").value = s.listen_port ?? "";
@@ -910,6 +920,7 @@ async function refresh() {
     app.settings = state.settings || {};
     app.rss_feeds = state.rss_feeds || [];
     app.categories = state.categories || [];
+    app.diagnostics = state.diagnostics || null;
     app.stats = state.stats || { down_bps: 0, up_bps: 0, peers: 0, seeders: 0 };
     app.history.push({ down: app.stats.down_bps || 0, up: app.stats.up_bps || 0 });
     if (app.history.length > HISTORY_MAX) app.history.shift();

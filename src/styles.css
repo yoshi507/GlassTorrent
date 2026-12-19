@@ -1,4 +1,4 @@
-/* GlassTorrent v0.2.2 — deep violet / magenta, fully flat and opaque.
+/* GlassTorrent v0.2.3 — deep violet / magenta, fully flat and opaque.
    Solid hex colours only. WebKitGTK on old Intel graphics (ILK /
    OpenGL 2.1) renders fancy compositing as black spots/noisy text. */
 :root {
@@ -529,3 +529,6 @@ body { background: #150826; }
 .backend-error .ic { width: 22px; height: 22px; flex: 0 0 auto; margin-top: 1px; }
 .backend-error div { display: flex; flex-direction: column; gap: 3px; }
 .backend-error span { color: #f3b8c8; }
+
+.card-status{margin-top:8px;font-size:13px;color:#ffd9f4;background:#2a1145;border:1px solid #5b2a86;border-radius:10px;padding:8px 10px}
+.diagnostics{white-space:pre-wrap;word-break:break-all;font-size:12px;background:#170a2e;border:1px solid #3a2360;border-radius:10px;padding:10px;color:#e9dcff}

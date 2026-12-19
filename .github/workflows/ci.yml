@@ -190,13 +190,18 @@ jobs:
           if target is None:
               sys.exit(f"No app AndroidManifest.xml found (saw: {manifests})")
           text = target.read_text(encoding="utf-8")
-          wanted = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.POST_NOTIFICATIONS"]
+          wanted = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.POST_NOTIFICATIONS",
+              "android.permission.WAKE_LOCK",
+              "android.permission.FOREGROUND_SERVICE"]
           missing = [p for p in wanted if p not in text]
           if missing:
               block = "".join(f'    <uses-permission android:name="{p}" />\n' for p in missing)
               text, n = re.subn(r"(?m)^([ \t]*<application\b)", block + r"\1", text, count=1)
               if n != 1:
                   sys.exit("AndroidManifest.xml has no <application> element")
+              target.write_text(text, encoding="utf-8")
+          if "usesCleartextTraffic" not in text:
+              text = text.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
               target.write_text(text, encoding="utf-8")
           print(f"{target}: permissions present: {wanted}")
           PYEOF

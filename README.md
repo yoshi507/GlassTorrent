@@ -4,9 +4,11 @@ A liquid-glass BitTorrent client for desktop and Android, built with
 [Tauri v2](https://v2.tauri.app/) — a Rust core with a small, fast vanilla
 web frontend, wrapped in a clean liquid-glass UI.
 
-**Version:** 0.2.2 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
+**Version:** 0.2.3 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
 
 > ⚠️ Early days: expect rough edges, and please report anything that breaks.
+>
+> **v0.2.3:** Android download-stall fix — default public trackers on every torrent (magnets no longer rely on DHT alone), TCP+uTP peer connections, explicit DHT bootstrap, cleartext HTTP trackers allowed on Android, and plain-words stall status + diagnostics log so a torrent waiting for peers never looks like "nothing happens".
 >
 > **v0.2.2:** removes the sample-data fallback from production entirely —
 > no badge and no fake torrents/settings. If the Tauri bridge is unavailable,
@@ -64,12 +66,12 @@ Grab the file for your platform from the
 
 - **`.deb`** (Debian / Ubuntu / Linux Mint):
   ```sh
-  sudo apt install ./GlassTorrent_0.2.2_amd64.deb
+  sudo apt install ./GlassTorrent_0.2.3_amd64.deb
   ```
 - **`.AppImage`** (any distro, portable):
   ```sh
-  chmod +x GlassTorrent_0.2.2_amd64.AppImage
-  ./GlassTorrent_0.2.2_amd64.AppImage
+  chmod +x GlassTorrent_0.2.3_amd64.AppImage
+  ./GlassTorrent_0.2.3_amd64.AppImage
   ```
   Linux builds are made on Ubuntu 22.04, so they run on anything with
   glibc 2.35 or newer (including noble-based Linux Mint).

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>GlassTorrent v0.2.2</title>
+<title>GlassTorrent v0.2.3</title>
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -48,7 +48,7 @@
     <div class="brand">
       <span class="brand-mark"><svg class="ic"><use href="#i-logo"/></svg></span>
       <div class="brand-text">
-        <h1>GlassTorrent</h1><span class="version-badge" title="GlassTorrent version">v0.2.2</span>
+        <h1>GlassTorrent</h1><span class="version-badge" title="GlassTorrent version">v0.2.3</span>
         <span class="brand-tagline">New violet look &middot; Discover built in</span>
       </div>
     </div>
@@ -330,6 +330,8 @@
         <span class="switch"><input type="checkbox" id="set-notifications" /><i></i></span></label>
       <label class="field"><span>Extra trackers <small>(one per line, added to every torrent)</small></span>
         <textarea id="set-extra-trackers" rows="4" spellcheck="false" placeholder="udp://tracker.example.org:1337/announce"></textarea></label>
+      <h3 class="form-section">Diagnostics</h3>
+      <pre id="diagnostics" class="diagnostics">Loading…</pre>
     </div>
     <div class="modal-foot">
       <button class="btn ghost" data-close="settings-modal">Cancel</button>

@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.2.2' }}
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.2.3' }}
 
 jobs:
   desktop:
@@ -189,6 +189,8 @@ jobs:
               "android.permission.INTERNET",
               "android.permission.ACCESS_NETWORK_STATE",
               "android.permission.POST_NOTIFICATIONS",
+              "android.permission.WAKE_LOCK",
+              "android.permission.FOREGROUND_SERVICE",
           ]
           missing = [p for p in wanted if p not in text]
           if missing:
@@ -198,6 +200,9 @@ jobs:
               text, n = re.subn(r"(?m)^([ \t]*<application\b)", block + r"\1", text, count=1)
               if n != 1:
                   sys.exit("AndroidManifest.xml has no <application> element to patch before")
+              target.write_text(text, encoding="utf-8")
+          if "usesCleartextTraffic" not in text:
+              text = text.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
               target.write_text(text, encoding="utf-8")
           print(f"{target}: permissions now present: {wanted}")
           PY
