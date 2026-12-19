@@ -9,6 +9,11 @@ name: Release
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      only_android:
+        description: "Only build/upload the Android APK (desktop release already exists)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -18,6 +23,7 @@ env:
 
 jobs:
   desktop:
+    if: ${{ !inputs.only_android }}
     name: Desktop (${{ matrix.platform }})
     strategy:
       fail-fast: false
