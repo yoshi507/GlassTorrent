@@ -17,12 +17,12 @@ fn err<T>(r: anyhow::Result<T>) -> CmdResult<T> {
     r.map_err(|e| format!("{e:#}"))
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn get_state(state: State<'_, AppState>) -> CmdResult<glass_core::StateView> {
     Ok(state.engine.state().await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn add_torrent(
     state: State<'_, AppState>,
     source: String,
@@ -40,7 +40,7 @@ async fn add_torrent(
         .await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn add_torrent_bytes(
     state: State<'_, AppState>,
     name: String,
@@ -60,7 +60,7 @@ async fn add_torrent_bytes(
         .await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn inspect_torrent(
     state: State<'_, AppState>,
     source: String,
@@ -68,7 +68,7 @@ async fn inspect_torrent(
     err(state.engine.inspect_source(&source).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn inspect_bytes(
     state: State<'_, AppState>,
     bytes_base64: String,
@@ -79,29 +79,29 @@ async fn inspect_bytes(
     err(state.engine.inspect_bytes(bytes).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn pause_torrent(state: State<'_, AppState>, id: usize) -> CmdResult<()> {
     err(state.engine.pause(id).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn resume_torrent(state: State<'_, AppState>, id: usize) -> CmdResult<()> {
     err(state.engine.resume(id).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn pause_all(state: State<'_, AppState>) -> CmdResult<()> {
     state.engine.pause_all().await;
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn resume_all(state: State<'_, AppState>) -> CmdResult<()> {
     state.engine.resume_all().await;
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn remove_torrent(
     state: State<'_, AppState>,
     id: usize,
@@ -110,7 +110,7 @@ async fn remove_torrent(
     err(state.engine.remove(id, delete_files).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn set_only_files(
     state: State<'_, AppState>,
     id: usize,
@@ -119,7 +119,7 @@ async fn set_only_files(
     err(state.engine.set_only_files(id, only_files).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn set_file_priorities(
     state: State<'_, AppState>,
     id: usize,
@@ -128,7 +128,7 @@ async fn set_file_priorities(
     err(state.engine.set_file_priorities(id, priorities).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn set_torrent_meta(
     state: State<'_, AppState>,
     id: usize,
@@ -139,17 +139,17 @@ async fn set_torrent_meta(
     err(state.engine.set_meta(id, category, tags, ratio_limit).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn move_queue(state: State<'_, AppState>, id: usize, direction: String) -> CmdResult<()> {
     err(state.engine.move_queue(id, &direction).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn save_settings(state: State<'_, AppState>, settings: Settings) -> CmdResult<()> {
     err(state.engine.save_settings(settings).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn add_rss(
     state: State<'_, AppState>,
     url: String,
@@ -159,17 +159,17 @@ async fn add_rss(
     err(state.engine.add_rss(url, filter, category).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn remove_rss(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     err(state.engine.remove_rss(&id).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn check_rss_now(state: State<'_, AppState>) -> CmdResult<usize> {
     Ok(state.engine.check_rss().await.len())
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn create_torrent(
     state: State<'_, AppState>,
     path: String,
@@ -179,7 +179,7 @@ async fn create_torrent(
     err(state.engine.create_torrent(&path, trackers, seed).await)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 async fn open_folder(state: State<'_, AppState>, id: usize) -> CmdResult<()> {
     let view = state.engine.state().await;
     let torrent = view

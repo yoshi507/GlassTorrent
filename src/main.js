@@ -620,7 +620,7 @@ function renderDrawer(force) {
   $("#drawer-title").textContent = t.name;
   const files = t.files || [];
   const fileRows = files.length ? files.map((f) => {
-    const fp = Math.min(100, Math.max(0, (Number(f.progress) || 0) * (f.progress <= 1 ? 100 : 1)));
+    const fp = f.size ? Math.min(100, Math.max(0, ((Number(f.progress) || 0) / f.size) * 100)) : 0;
     return '<div class="file-row' + (f.selected === false ? " unselected" : "") + '">' +
       '<input type="checkbox" class="drawer-file-check" data-index="' + f.index + '"' + (f.selected !== false ? " checked" : "") +
       ' aria-label="Download ' + esc(f.path) + '" />' +

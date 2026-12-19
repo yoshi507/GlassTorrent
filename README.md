@@ -4,9 +4,9 @@ A liquid-glass BitTorrent client for desktop and Android, built with
 [Tauri v2](https://v2.tauri.app/) — a Rust core with a small, fast vanilla
 web frontend, wrapped in a frosted-glass UI.
 
-**Version:** 0.1.0 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
+**Version:** 0.1.1 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
 
-> ⚠️ Early days: v0.1.0 is the first public build. Expect rough edges, and
+> ⚠️ Early days: v0.1.1 is the first public build. Expect rough edges, and
 > please report anything that breaks.
 
 ## Features
@@ -34,12 +34,12 @@ Grab the file for your platform from the
 
 - **`.deb`** (Debian / Ubuntu / Linux Mint):
   ```sh
-  sudo apt install ./GlassTorrent_0.1.0_amd64.deb
+  sudo apt install ./GlassTorrent_0.1.1_amd64.deb
   ```
 - **`.AppImage`** (any distro, portable):
   ```sh
-  chmod +x GlassTorrent_0.1.0_amd64.AppImage
-  ./GlassTorrent_0.1.0_amd64.AppImage
+  chmod +x GlassTorrent_0.1.1_amd64.AppImage
+  ./GlassTorrent_0.1.1_amd64.AppImage
   ```
   Linux builds are made on Ubuntu 22.04, so they run on anything with
   glibc 2.35 or newer (including noble-based Linux Mint).
