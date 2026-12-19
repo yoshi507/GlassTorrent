@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.2.3' }}
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.2.4' }}
 
 jobs:
   desktop:

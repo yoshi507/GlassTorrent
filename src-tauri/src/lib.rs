@@ -8,20 +8,23 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 
 struct AppState {
-    // None if the engine failed to start: the UI must still load and
-    // show the error instead of the app crashing instantly.
-    engine: Option<Arc<Engine>>,
-    startup_error: Option<String>,
+    // Engine starts asynchronously: session restore can take a while
+    // (or, with a missing .torrent file, block resolving a magnet),
+    // and that must never stop the UI loading. Commands report
+    // "still starting" until it is ready, and the UI polls.
+    engine: std::sync::RwLock<Option<Arc<Engine>>>,
+    startup_error: std::sync::RwLock<Option<String>>,
 }
 
 impl AppState {
     fn engine(&self) -> CmdResult<Arc<Engine>> {
-        self.engine.clone().ok_or_else(|| {
-            format!(
-                "GlassTorrent engine failed to start: {}",
-                self.startup_error.as_deref().unwrap_or("unknown error")
-            )
-        })
+        if let Some(engine) = self.engine.read().unwrap().clone() {
+            return Ok(engine);
+        }
+        if let Some(error) = self.startup_error.read().unwrap().clone() {
+            return Err(format!("GlassTorrent engine failed to start: {error}"));
+        }
+        Err("GlassTorrent engine is still starting — restoring torrents, try again in a few seconds.".into())
     }
 }
 
@@ -34,6 +37,11 @@ fn err<T>(r: anyhow::Result<T>) -> CmdResult<T> {
 #[tauri::command(rename_all = "snake_case")]
 async fn get_state(state: State<'_, AppState>) -> CmdResult<glass_core::StateView> {
     Ok(state.engine()?.state().await)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn get_diagnostics_text(state: State<'_, AppState>) -> CmdResult<String> {
+    Ok(state.engine()?.diagnostics_text().await)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -292,65 +300,122 @@ pub fn run() {
             };
 
             let handle = app.handle().clone();
-            // Engine startup is async; block setup briefly so commands
-            // never race an uninitialised session. A failure here must
-            // NOT panic (that was the v0.1.1 Android instant crash):
-            // log it, keep the UI alive, and surface it via commands.
-            let engine_result =
-                tauri::async_runtime::block_on(Engine::new(data_dir.clone(), download_dir));
-            let (engine, startup_error) = match engine_result {
-                Ok(engine) => (Some(engine), None),
-                Err(e) => {
-                    let msg = format!("{e:#}");
-                    eprintln!("GlassTorrent: engine failed to start: {msg}");
-                    let _ = std::fs::write(
-                        data_dir.join("startup-error.log"),
-                        format!("engine failed to start: {msg}\n"),
-                    );
-                    (None, Some(msg))
-                }
-            };
             app.manage(AppState {
-                engine: engine.clone(),
-                startup_error,
+                engine: std::sync::RwLock::new(None),
+                startup_error: std::sync::RwLock::new(None),
             });
-
-            if let Some(engine) = engine {
+            // Start the engine in the background so a slow/blocked
+            // session restore never stops the UI loading. A failure
+            // must NOT panic (that was the v0.1.1 Android instant
+            // crash): log it and surface it via commands.
+            tauri::async_runtime::spawn(async move {
+                let engine_result = Engine::new(data_dir.clone(), download_dir).await;
+                let engine = match engine_result {
+                    Ok(engine) => engine,
+                    Err(e) => {
+                        let msg = format!("{e:#}");
+                        eprintln!("GlassTorrent: engine failed to start: {msg}");
+                        let _ = std::fs::write(
+                            data_dir.join("startup-error.log"),
+                            format!("engine failed to start: {msg}\n"),
+                        );
+                        if let Some(state) = handle.try_state::<AppState>() {
+                            *state.startup_error.write().unwrap() = Some(msg);
+                        }
+                        return;
+                    }
+                };
+                if let Some(state) = handle.try_state::<AppState>() {
+                    *state.engine.write().unwrap() = Some(engine.clone());
+                }
+                // Debug-only self-test hook for the CI emulator: a
+                // flag file in the data dir adds the Debian netinst
+                // torrent and logs state/peers/progress for two
+                // minutes, so CI can prove downloads actually move
+                // on Android. Not compiled into release builds.
+                #[cfg(debug_assertions)]
+                {
+                    let flag = data_dir.join("selftest-debian");
+                    if flag.exists() {
+                        let engine = engine.clone();
+                        tauri::async_runtime::spawn(async move {
+                            engine.log("selftest: adding Debian netinst torrent");
+                            let source = "https://cdimage.debian.org/debian-cd/current/amd64/bt-cd/debian-13.8.0-amd64-netinst.iso.torrent";
+                            match engine
+                                .add_source(
+                                    source,
+                                    glass_core::AddOpts {
+                                        category: "Linux ISOs".into(),
+                                        tags: vec!["selftest".into()],
+                                        ..Default::default()
+                                    },
+                                )
+                                .await
+                            {
+                                Ok(view) => engine.log(&format!(
+                                    "selftest: added id={} state={} total={}",
+                                    view.id, view.state, view.total_bytes
+                                )),
+                                Err(e) => {
+                                    engine.log(&format!("selftest: add failed: {e:#}"))
+                                }
+                            }
+                            for i in 0..24 {
+                                tokio::time::sleep(Duration::from_secs(5)).await;
+                                let state = engine.state().await;
+                                for t in &state.torrents {
+                                    engine.log(&format!(
+                                        "selftest state t={} state={} peers={} seeders={} down_bps={} progress={}/{} status={:?} error={:?}",
+                                        (i + 1) * 5,
+                                        t.state,
+                                        t.peers,
+                                        t.seeders,
+                                        t.down_bps,
+                                        t.progress_bytes,
+                                        t.total_bytes,
+                                        t.status_detail,
+                                        t.error
+                                    ));
+                                }
+                            }
+                            engine.log("selftest: done");
+                        });
+                    }
+                }
                 // Housekeeping loop: queue/ratio/priority every 2s,
                 // watched folder every 10s, RSS every 15 minutes.
-                tauri::async_runtime::spawn(async move {
-                    let mut tick_count: u64 = 0;
-                    loop {
-                        tokio::time::sleep(Duration::from_secs(2)).await;
-                        tick_count += 1;
-                        let mut events = engine.tick().await;
-                        if tick_count % 5 == 0 {
-                            events.extend(engine.scan_watched_folder().await);
-                        }
-                        if tick_count % 450 == 0 {
-                            events.extend(engine.check_rss().await);
-                        }
-                        if !events.is_empty() {
-                            let notifications = engine.settings().await.notifications;
-                            for ev in &events {
-                                let _ = handle.emit("torrent-event", ev.clone());
-                                if notifications {
-                                    let _ = handle
-                                        .notification()
-                                        .builder()
-                                        .title(&ev.title)
-                                        .body(&ev.body)
-                                        .show();
-                                }
+                let mut tick_count: u64 = 0;
+                loop {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    tick_count += 1;
+                    let mut events = engine.tick().await;
+                    if tick_count % 5 == 0 {
+                        events.extend(engine.scan_watched_folder().await);
+                    }
+                    if tick_count % 450 == 0 {
+                        events.extend(engine.check_rss().await);
+                    }
+                    if !events.is_empty() {
+                        let notifications = engine.settings().await.notifications;
+                        for ev in &events {
+                            let _ = handle.emit("torrent-event", ev.clone());
+                            if notifications {
+                                let _ = handle
+                                    .notification()
+                                    .builder()
+                                    .title(&ev.title)
+                                    .body(&ev.body)
+                                    .show();
                             }
                         }
                     }
-                });
-            }
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
+            get_diagnostics_text,
             add_torrent,
             add_torrent_bytes,
             inspect_torrent,

@@ -49,7 +49,9 @@ async fn seed_and_download_over_loopback() {
     write_settings(&seed_data, &seed_dl, 0);
     write_settings(&leech_data, &leech_dl, 0);
 
-    let seeder = Engine::new(seed_data.clone(), seed_dl.clone()).await.unwrap();
+    let seeder = Engine::new(seed_data.clone(), seed_dl.clone())
+        .await
+        .unwrap();
     let created = seeder
         .create_torrent(payload_path.to_str().unwrap(), vec![], true)
         .await
@@ -61,10 +63,20 @@ async fn seed_and_download_over_loopback() {
     // Give the seeder a moment to finish checking its own file.
     tokio::time::sleep(Duration::from_millis(500)).await;
     let seed_state = seeder.state().await;
-    assert_eq!(seed_state.torrents.len(), 1, "seeder should manage 1 torrent");
-    assert!(seed_state.torrents[0].finished, "seeder torrent should be finished: {:?}", seed_state.torrents[0].state);
+    assert_eq!(
+        seed_state.torrents.len(),
+        1,
+        "seeder should manage 1 torrent"
+    );
+    assert!(
+        seed_state.torrents[0].finished,
+        "seeder torrent should be finished: {:?}",
+        seed_state.torrents[0].state
+    );
 
-    let leecher = Engine::new(leech_data.clone(), leech_dl.clone()).await.unwrap();
+    let leecher = Engine::new(leech_data.clone(), leech_dl.clone())
+        .await
+        .unwrap();
     let peer: SocketAddr = format!("127.0.0.1:{seed_port}").parse().unwrap();
     let view = leecher
         .add_source(
@@ -93,9 +105,24 @@ async fn seed_and_download_over_loopback() {
     let downloaded = std::fs::read(leech_dl.join("payload.bin")).unwrap();
     assert_eq!(downloaded, payload, "downloaded bytes must match payload");
 
+    // Empty file selection must be rejected, never silently stall.
+    assert!(leecher.set_only_files(view.id, Vec::new()).await.is_err());
+
     // Pause/resume/remove smoke.
     leecher.pause(view.id).await.unwrap();
+    // Re-adding an already-managed paused torrent with paused=false
+    // must unpause it.
+    let readded = leecher
+        .add_source(&magnet, AddOpts::default())
+        .await
+        .unwrap();
+    assert_ne!(readded.state, "paused", "re-add should unpause");
+    leecher.pause(view.id).await.unwrap();
     leecher.resume(view.id).await.unwrap();
+    // Diagnostics text names the torrent and session mode.
+    let diag = leecher.diagnostics_text().await;
+    assert!(diag.contains("session mode:"), "{diag}");
+    assert!(diag.contains("payload.bin"), "{diag}");
     leecher.remove(view.id, false).await.unwrap();
     assert_eq!(leecher.state().await.torrents.len(), 0);
 }

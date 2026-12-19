@@ -4,7 +4,7 @@ members = ["crates/glass-core", "src-tauri"]
 default-members = ["crates/glass-core"]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 license = "MIT"
 authors = ["Oliver (yoshi507)"]

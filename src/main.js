@@ -512,6 +512,12 @@ function renderDrawer(force) {
     act("open_folder", { id: t.id }).catch(() => {}));
   $$(".drawer-file-check").forEach((cb) => cb.addEventListener("change", () => {
     const only = $$(".drawer-file-check").filter((c) => c.checked).map((c) => Number(c.dataset.index));
+    if (!only.length) {
+      toast("No files selected", "error",
+        "Select at least one file — a torrent with no files selected can never download.");
+      renderDrawer(true);
+      return;
+    }
     act("set_only_files", { id: t.id, only_files: only },
       only.length === files.length ? "All files selected" : only.length + " file(s) selected").catch(() => {});
   }));
@@ -520,9 +526,15 @@ function renderDrawer(force) {
       "Priority set to " + sel.value).catch(() => {});
   }));
   const setAll = (checked) => {
-    const only = checked ? files.map((f) => f.index) : [];
+    if (!checked) {
+      toast("No files selected", "error",
+        "Select at least one file — a torrent with no files selected can never download.");
+      renderDrawer(true);
+      return;
+    }
+    const only = files.map((f) => f.index);
     act("set_only_files", { id: t.id, only_files: only },
-      checked ? "All files selected" : "No files selected").catch(() => {});
+      "All files selected").catch(() => {});
   };
   const allBtn = $("#drawer-files-all"), noneBtn = $("#drawer-files-none");
   if (allBtn) allBtn.addEventListener("click", () => setAll(true));
@@ -695,6 +707,7 @@ function fillSettings() {
     "Listen port: " + (d.listen_port != null ? d.listen_port : "not listening") + "\n" +
     "DHT: " + (d.dht_enabled ? "on" : "off") + " · Trackers: " + (d.trackers_enabled ? "on" : "off") +
     " · Default trackers: " + (d.default_trackers ?? 0) + "\n" +
+    "Session: " + (d.session_mode || "?") + "\n" +
     "Log: " + (d.log_path || "?");
   $("#set-download-dir").value = s.download_dir || "";
   $("#set-watched-folder").value = s.watched_folder || "";
@@ -732,6 +745,9 @@ async function saveSettings() {
     enable_trackers: $("#set-trackers").checked,
     notifications: $("#set-notifications").checked,
     extra_trackers: $("#set-extra-trackers").value.trim(),
+    // Preserve categories: omitting them reset custom category
+    // folders to defaults on every settings save.
+    categories: (app.settings && app.settings.categories) || app.categories || [],
   };
   try {
     await invoke("save_settings", { settings });
@@ -969,6 +985,18 @@ function wire() {
   $("#btn-resume-all").addEventListener("click", () => act("resume_all", {}, "All torrents resumed").catch(() => {}));
   $("#btn-settings").addEventListener("click", () => { fillSettings(); openModal("settings-modal"); });
   $("#btn-settings-save").addEventListener("click", saveSettings);
+  const copyDiagBtn = $("#btn-copy-diagnostics");
+  if (copyDiagBtn) copyDiagBtn.addEventListener("click", async () => {
+    copyDiagBtn.disabled = true;
+    try {
+      const text = await invoke("get_diagnostics_text");
+      await copyText(text, "Diagnostics copied");
+      const diagEl = $("#diagnostics");
+      if (diagEl) diagEl.textContent = text;
+    } catch (e) {
+      toast("Could not copy diagnostics", "error", errText(e));
+    } finally { copyDiagBtn.disabled = false; }
+  });
   $("#btn-rss").addEventListener("click", () => { renderRss(); openModal("rss-modal"); });
   $("#btn-create").addEventListener("click", () => {
     $("#create-result").hidden = true;

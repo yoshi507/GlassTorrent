@@ -4,9 +4,22 @@ A liquid-glass BitTorrent client for desktop and Android, built with
 [Tauri v2](https://v2.tauri.app/) — a Rust core with a small, fast vanilla
 web frontend, wrapped in a clean liquid-glass UI.
 
-**Version:** 0.2.3 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
+**Version:** 0.2.4 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
 
 > ⚠️ Early days: expect rough edges, and please report anything that breaks.
+>
+> **v0.2.4:** deep Android download audit — dual-stack networking
+> (IPv4-only skipped every IPv6 peer), session startup retry ladder
+> (random port / IPv4 / no-DHT before safe mode, mode shown in
+> diagnostics), engine starts asynchronously so restore cannot block
+> the UI, magnet add/inspect timeouts with actionable errors, queue
+> starvation fix (stalled torrents no longer block later ones, queued
+> state explained), pause/re-add desync fixes, empty file-selection
+> guards and healing, category-folder writability fallback, settings
+> sanitisation (categories survive settings saves), atomic store
+> writes, restored-session healing, librqbit trace log, and a
+> **Copy diagnostics** button in Settings. CI now adds a real Debian
+> torrent in the Android emulator and asserts peers/progress.
 >
 > **v0.2.3:** Android download-stall fix — default public trackers on every torrent (magnets no longer rely on DHT alone), TCP+uTP peer connections, explicit DHT bootstrap, cleartext HTTP trackers allowed on Android, and plain-words stall status + diagnostics log so a torrent waiting for peers never looks like "nothing happens".
 >
@@ -66,12 +79,12 @@ Grab the file for your platform from the
 
 - **`.deb`** (Debian / Ubuntu / Linux Mint):
   ```sh
-  sudo apt install ./GlassTorrent_0.2.3_amd64.deb
+  sudo apt install ./GlassTorrent_0.2.4_amd64.deb
   ```
 - **`.AppImage`** (any distro, portable):
   ```sh
-  chmod +x GlassTorrent_0.2.3_amd64.AppImage
-  ./GlassTorrent_0.2.3_amd64.AppImage
+  chmod +x GlassTorrent_0.2.4_amd64.AppImage
+  ./GlassTorrent_0.2.4_amd64.AppImage
   ```
   Linux builds are made on Ubuntu 22.04, so they run on anything with
   glibc 2.35 or newer (including noble-based Linux Mint).

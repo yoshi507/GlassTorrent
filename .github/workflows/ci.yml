@@ -259,6 +259,48 @@ jobs:
             echo "Crash markers found in logcat"
             exit 1
           fi
+          # Actually add a real torrent in the emulator: the debug
+          # build's self-test hook (flag file in the app data dir)
+          # adds Debian netinst and logs state/peers/progress.
+          # Assert peers connect or bytes move — launch-only smoke
+          # tests shipped three releases that downloaded nothing.
+          echo "=== Self-test: add Debian torrent in emulator ==="
+          LOGPATH="$(adb shell run-as com.yoshi507.glasstorrent find . -name glasstorrent.log 2>/dev/null | head -n 1 | tr -d '\r')"
+          echo "App log path: ${LOGPATH:-not found}"
+          if [ -z "$LOGPATH" ]; then
+            adb shell run-as com.yoshi507.glasstorrent ls -la . || true
+            echo "Could not find app data dir"
+            exit 1
+          fi
+          DATADIR="$(dirname "$LOGPATH")"
+          adb shell run-as com.yoshi507.glasstorrent touch "$DATADIR/selftest-debian"
+          adb shell am force-stop com.yoshi507.glasstorrent
+          adb logcat -c
+          adb shell am start -n com.yoshi507.glasstorrent/.MainActivity
+          OK=0
+          for i in $(seq 1 24); do
+            sleep 5
+            LOG="$(adb shell run-as com.yoshi507.glasstorrent cat "$LOGPATH" 2>/dev/null || true)"
+            echo "$LOG" | grep 'selftest' | tail -n 3 || true
+            if echo "$LOG" | grep -qE 'selftest state .*peers=[1-9]|selftest state .*down_bps=[1-9]|selftest state .*progress=[1-9]'; then
+              OK=1
+              break
+            fi
+            if echo "$LOG" | grep -q 'selftest: add failed'; then
+              break
+            fi
+          done
+          echo "=== glasstorrent.log ==="
+          adb shell run-as com.yoshi507.glasstorrent cat "$LOGPATH" || true
+          echo "=== glasstorrent-trace.log (tail) ==="
+          adb shell run-as com.yoshi507.glasstorrent cat "$DATADIR/glasstorrent-trace.log" 2>/dev/null | tail -n 120 || true
+          echo "=== logcat (tail) ==="
+          adb logcat -d | tail -n 80 || true
+          if [ "$OK" != "1" ]; then
+            echo "SELF-TEST FAILED: Debian torrent got no peers/progress in emulator within 120s"
+            exit 1
+          fi
+          echo "SELF-TEST PASSED: peers/progress observed in emulator"
           EOS
           chmod +x android-smoke.sh
 
