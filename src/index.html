@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>GlassTorrent</title>
+<title>GlassTorrent v0.2.1</title>
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -48,7 +48,8 @@
     <div class="brand">
       <span class="brand-mark"><svg class="ic"><use href="#i-logo"/></svg></span>
       <div class="brand-text">
-        <h1>GlassTorrent</h1>
+        <h1>GlassTorrent</h1><span class="version-badge" title="GlassTorrent version">v0.2.1</span>
+        <span class="brand-tagline">New violet look &middot; Discover built in</span>
         <span id="demo-badge" class="demo-badge" hidden>Demo mode</span>
       </div>
     </div>
@@ -112,14 +113,22 @@
 
     <!-- Main -->
     <main class="main">
+      <section class="discover-banner" id="discover-banner" aria-label="Discover legal torrents">
+        <div class="discover-banner-text">
+          <strong>Discover: 42 free, legal torrents built in</strong>
+          <span>Linux installers, public-domain films and open-source software from official sources &mdash; one click to add. New in v0.2.1, along with this violet redesign.</span>
+        </div>
+        <button class="btn" id="discover-banner-btn"><svg class="ic"><use href="#i-search"/></svg>Open Discover</button>
+      </section>
+
       <div class="glass toolbar">
         <div class="page-tabs" role="tablist" aria-label="Library or Discover">
           <button id="tab-library" class="active" role="tab" aria-selected="true"><svg class="ic sm"><use href="#i-layers"/></svg>Library</button>
-          <button id="tab-discover" role="tab" aria-selected="false"><svg class="ic sm"><use href="#i-search"/></svg>Discover</button>
+          <button id="tab-discover" role="tab" aria-selected="false"><svg class="ic sm"><use href="#i-search"/></svg>Discover<span class="new-pill">42 legal</span></button>
         </div>
         <label class="search-box" id="library-search-box">
           <svg class="ic"><use href="#i-search"/></svg>
-          <input id="search" type="search" placeholder="Search torrents, categories, tags…" autocomplete="off" />
+          <input id="search" type="search" placeholder="Search torrents…" autocomplete="off" />
           <kbd class="hide-md">/</kbd>
         </label>
         <label class="sort-box">

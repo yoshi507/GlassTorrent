@@ -599,32 +599,30 @@ function drawGraph() {
   }
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#1a0b30"; ctx.fillRect(0, 0, w, h);
   const hist = app.history;
   const max = Math.max(1024, ...hist.map((p) => Math.max(p.down, p.up))) * 1.15;
   $("#graph-max").textContent = "peak " + fmtSpeed(max / 1.15);
   // grid
-  ctx.strokeStyle = "rgba(255,255,255,0.09)"; ctx.lineWidth = 1;
+  ctx.strokeStyle = "#3a2360"; ctx.lineWidth = 1;
   for (let i = 1; i <= 3; i++) {
     const y = (h / 4) * i;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
   }
   if (hist.length < 2) return;
   const series = [
-    { key: "down", line: "#38e1ff", fill: "rgba(56,225,255,0.28)" },
-    { key: "up", line: "#ff7ad9", fill: "rgba(255,122,217,0.20)" },
+    { key: "down", line: "#f04fd8", fill: "#57154f" },
+    { key: "up", line: "#ffb020", fill: "#57400f" },
   ];
   series.forEach(({ key, line, fill }) => {
     const pts = hist.map((p, i) => [
       (i / (HISTORY_MAX - 1)) * w + (w - ((hist.length - 1) / (HISTORY_MAX - 1)) * w),
       h - 3 - (p[key] / max) * (h - 10),
     ]);
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, fill); grad.addColorStop(1, "rgba(0,0,0,0)");
     ctx.beginPath();
     pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.lineTo(pts[pts.length - 1][0], h); ctx.lineTo(pts[0][0], h); ctx.closePath();
-    ctx.fillStyle = grad; ctx.fill();
+    ctx.fillStyle = fill; ctx.fill();
     ctx.beginPath();
     pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.strokeStyle = line; ctx.lineWidth = 2; ctx.lineJoin = "round";
@@ -632,7 +630,7 @@ function drawGraph() {
     const [lx, ly] = pts[pts.length - 1];
     ctx.beginPath(); ctx.arc(lx - 1, ly, 3, 0, Math.PI * 2);
     ctx.fillStyle = line; ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.2; ctx.stroke();
   });
 }
 
@@ -1087,6 +1085,7 @@ function setPage(page) {
   app.page = page;
   const discover = page === "discover";
   $("#discover").hidden = !discover;
+  $("#discover-banner").hidden = discover;
   $("#torrent-list").style.display = discover ? "none" : "";
   $("#empty-state").style.display = discover ? "none" : "";
   $("#list-meta").style.display = discover ? "none" : "";
@@ -1154,6 +1153,7 @@ function wire() {
   $("#tab-library").addEventListener("click", () => setPage("library"));
   $("#tab-discover").addEventListener("click", () => setPage("discover"));
   $("#empty-discover").addEventListener("click", () => setPage("discover"));
+  $("#discover-banner-btn").addEventListener("click", () => setPage("discover"));
   $("#discover-search").addEventListener("input", (e) => { app.discoverSearch = e.target.value; renderDiscover(); });
   document.addEventListener("click", (e) => {
     const catBtn = e.target.closest("[data-discover-cat]");

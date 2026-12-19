@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.2.0' }}
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.2.1' }}
 
 jobs:
   desktop:
@@ -97,7 +97,7 @@ jobs:
             - **Linux**: `.deb` (Debian/Ubuntu/Mint) or `.AppImage` (portable)
             - **Windows**: NSIS `.exe` or `.msi` — unsigned, so SmartScreen may warn: *More info → Run anyway*
             - **macOS**: universal `.dmg` (Intel + Apple Silicon) — unsigned, so right-click the app → *Open* the first time
-            - **Android**: debug-signed `.apk` — installable as-is, but updating to a later build may require uninstalling first (see README)
+            - **Android**: `.apk` signed with the stable GlassTorrent release key. Updating from v0.2.0 or earlier (ephemeral CI key) requires uninstalling once first — after that, updates install over the top.
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
@@ -203,16 +203,26 @@ jobs:
           PY
 
       # Release build, arm64 only (a debug universal APK was ~1 GiB).
-      # Signed in CI with an ephemeral keystore so it installs directly;
-      # caveat: each release has a different signature, so updating may
-      # need an uninstall first. See README "Signing caveats".
+      # Signed with the STABLE release keystore from Actions secrets
+      # (ANDROID_KEYSTORE_BASE64 etc.), so updates install over the
+      # top. v0.2.0 and earlier used an ephemeral CI key: updating
+      # from those requires one uninstall first.
       - name: Build release APK (arm64)
         run: npx tauri android build --apk --target aarch64
 
-      - name: Sign + collect APK
+      - name: Sign + collect APK (stable release key)
         id: apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 secret missing - refusing to sign with an ephemeral key"
+            exit 1
+          fi
           APK="$(find src-tauri/gen/android -type f -name '*.apk' -path '*release*' | head -n 1)"
           if [ -z "$APK" ]; then
             echo "No release APK found. All APKs under src-tauri/gen/android:"
@@ -221,16 +231,24 @@ jobs:
           fi
           echo "Unsigned APK: $APK"
           BT="$ANDROID_HOME/build-tools/34.0.0"
-          keytool -genkeypair -keystore /tmp/glasstorrent.keystore -alias glasstorrent \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass glasstorrent -keypass glasstorrent \
-            -dname "CN=GlassTorrent, O=yoshi507, C=GB"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/glasstorrent-release.keystore
           "$BT/zipalign" -f 4 "$APK" /tmp/aligned.apk
           DEST="GlassTorrent-${RELEASE_TAG}-android-arm64.apk"
-          "$BT/apksigner" sign --ks /tmp/glasstorrent.keystore \
-            --ks-pass pass:glasstorrent --key-pass pass:glasstorrent \
+          "$BT/apksigner" sign --ks /tmp/glasstorrent-release.keystore \
+            --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --key-pass "pass:$ANDROID_KEY_PASSWORD" \
             --out "$DEST" /tmp/aligned.apk
-          "$BT/apksigner" verify --verbose "$DEST" | head -5
+          rm -f /tmp/glasstorrent-release.keystore
+          "$BT/apksigner" verify --verbose --print-certs "$DEST" | tee /tmp/certs.txt | head -20
+          # Stable release cert (public fingerprint, safe to pin):
+          EXPECTED="a9d3357550317de51ff2fc1015c52bd90d74835ffef80e3ba35a5ed82f1858a5"
+          ACTUAL="$(grep -i 'Signer #1 certificate SHA-256 digest' /tmp/certs.txt | grep -oE '[0-9a-fA-F]{64}' | tr 'A-F' 'a-f' | head -n 1)"
+          echo "Signer SHA-256: $ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "Signer fingerprint mismatch - not the stable GlassTorrent release key"
+            exit 1
+          fi
           ls -lh "$DEST"
           echo "path=$DEST" >> "$GITHUB_OUTPUT"
 

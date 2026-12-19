@@ -256,6 +256,21 @@ fn open_path(path: &str) -> CmdResult<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // WebKitGTK compositing/DMABUF rendering glitches into black spots
+    // and noisy text on old Intel graphics (ILK, OpenGL 2.1) even with
+    // plain CSS. Disable both before any WebView is created so the
+    // software path paints cleanly. Respect values the user set.
+    #[cfg(target_os = "linux")]
+    {
+        for var in [
+            "WEBKIT_DISABLE_COMPOSITING_MODE",
+            "WEBKIT_DISABLE_DMABUF_RENDERER",
+        ] {
+            if std::env::var_os(var).is_none() {
+                std::env::set_var(var, "1");
+            }
+        }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())

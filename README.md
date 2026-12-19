@@ -4,9 +4,17 @@ A liquid-glass BitTorrent client for desktop and Android, built with
 [Tauri v2](https://v2.tauri.app/) — a Rust core with a small, fast vanilla
 web frontend, wrapped in a clean liquid-glass UI.
 
-**Version:** 0.2.0 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
+**Version:** 0.2.1 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
 
 > ⚠️ Early days: expect rough edges, and please report anything that breaks.
+>
+> **v0.2.1:** fixes the Linux graphics glitch properly — WebKitGTK
+> compositing/DMABUF rendering is disabled in-app before the WebView
+> starts (that was the black spots/noisy text on old Intel graphics,
+> even after blur removal in v0.2.0), the UI is now flat opaque with a
+> visibly new violet theme and version badge, and Android builds are
+> signed with a **stable release key** so updates install over the
+> top (updating from v0.2.0 or earlier needs one uninstall first).
 >
 > **v0.2.0:** fixes the Android instant crash on launch in v0.1.1 (DHT
 > persistence resolving a desktop config directory that does not exist on
@@ -52,12 +60,12 @@ Grab the file for your platform from the
 
 - **`.deb`** (Debian / Ubuntu / Linux Mint):
   ```sh
-  sudo apt install ./GlassTorrent_0.2.0_amd64.deb
+  sudo apt install ./GlassTorrent_0.2.1_amd64.deb
   ```
 - **`.AppImage`** (any distro, portable):
   ```sh
-  chmod +x GlassTorrent_0.2.0_amd64.AppImage
-  ./GlassTorrent_0.2.0_amd64.AppImage
+  chmod +x GlassTorrent_0.2.1_amd64.AppImage
+  ./GlassTorrent_0.2.1_amd64.AppImage
   ```
   Linux builds are made on Ubuntu 22.04, so they run on anything with
   glibc 2.35 or newer (including noble-based Linux Mint).
@@ -89,12 +97,12 @@ your OS will warn you the first time. This is expected for now:
 - **macOS (unsigned, not notarised):** Gatekeeper may refuse to open the app
   on double-click. **Right-click (or Control-click) GlassTorrent → Open**,
   then confirm. You only need to do this once.
-- **Android (CI-signed (ephemeral key) APK):** the APK is signed with Android's debug
-  key so it installs directly without a store. If a later version is ever
-  signed with a different (release) key, Android will refuse to update over
-  the top — **uninstall the old version first**, then install the new one.
-  Your downloaded files are not touched by uninstalling, but app settings
-  and torrent state may be reset.
+- **Android (stable release key):** from v0.2.1 the APK is signed with a
+  stable GlassTorrent release key, so later versions update over the top.
+  v0.2.0 and earlier used an ephemeral CI key, so updating from those to
+  v0.2.1+ needs **one uninstall first** ("App not installed" otherwise),
+  then install v0.2.1. Downloaded files are not touched by uninstalling,
+  but app settings and torrent state may be reset.
 
 Only download GlassTorrent from this repository's Releases page.
 
@@ -136,7 +144,7 @@ You also need Java 17 and the Android SDK + NDK 26 (via Android Studio or
 rustup target add aarch64-linux-android armv7-linux-androideabi \
                   i686-linux-android x86_64-linux-android
 npx tauri android init --ci --skip-targets-install
-npx tauri android build --apk --debug   # CI-signed (ephemeral key), installable APK
+npx tauri android build --apk --debug   # debug-signed local APK
 ```
 
 The APK lands under `src-tauri/gen/android/app/build/outputs/apk/`.

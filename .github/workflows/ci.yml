@@ -42,11 +42,11 @@ jobs:
       # graphics (ILK, OpenGL 2.1). Keep them out.
       - name: Guard against heavy CSS effects (no-heavy-css)
         run: |
-          if grep -nE 'backdrop-filter|filter:[[:space:]]*blur|class="aurora"|class="blob' src/styles.css src/index.html src/main.js; then
+          if grep -nE 'backdrop-filter|filter:[[:space:]]*blur|linear-gradient|box-shadow|class="aurora"|class="blob' src/styles.css src/index.html src/main.js; then
             echo "Heavy CSS effect found — see comment at top of src/styles.css"
             exit 1
           fi
-          echo "CSS clean: no backdrop blur, no blur filters, no animated blobs"
+          echo "CSS clean: flat opaque, no blur/gradients/shadows/blobs"
           node -e "
             const fs=require('fs');
             const src=fs.readFileSync('src/main.js','utf8');
@@ -212,7 +212,28 @@ jobs:
             find src-tauri/gen/android -type f -name '*.apk' || true
             exit 1
           fi
+          # Sign with the stable release key (same as release.yml) and
+          # install twice: the second install -r is the install-over
+          # update path Oliver uses. Falls back to the debug-signed
+          # APK when secrets are unavailable (e.g. fork PRs).
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            BT="$ANDROID_HOME/build-tools/34.0.0"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/stable.keystore
+            cp "$APK" /tmp/unsigned.apk
+            zip -q -d /tmp/unsigned.apk 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' || true
+            "$BT/zipalign" -f 4 /tmp/unsigned.apk /tmp/aligned.apk
+            "$BT/apksigner" sign --ks /tmp/stable.keystore \
+              --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --key-pass "pass:$ANDROID_KEY_PASSWORD" \
+              --out /tmp/stable-signed.apk /tmp/aligned.apk
+            rm -f /tmp/stable.keystore
+            APK=/tmp/stable-signed.apk
+            echo "Signed with stable release key"
+          fi
           echo "Installing $APK"
+          adb install -r "$APK"
+          echo "Install-over (update) with same signing key"
           adb install -r "$APK"
           adb logcat -c
           adb shell am start -n com.yoshi507.glasstorrent/.MainActivity
@@ -233,6 +254,11 @@ jobs:
 
       - name: Launch in emulator and assert the app stays alive
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         with:
           api-level: 34
           arch: x86_64
