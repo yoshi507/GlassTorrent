@@ -1,0 +1,164 @@
+# GlassTorrent
+
+A liquid-glass BitTorrent client for desktop and Android, built with
+[Tauri v2](https://v2.tauri.app/) — a Rust core with a small, fast vanilla
+web frontend, wrapped in a frosted-glass UI.
+
+**Version:** 0.1.0 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
+
+> ⚠️ Early days: v0.1.0 is the first public build. Expect rough edges, and
+> please report anything that breaks.
+
+## Features
+
+- Magnet links, `.torrent` files, http(s) torrent URLs and bare info-hashes
+- DHT, trackers, peer exchange and local service discovery (via librqbit)
+- Pause/resume, queue ordering with max active downloads/seeds
+- Global speed limits, seeding ratio limits
+- Per-file selection and staged priority (high files finish first)
+- Categories (with optional per-category save folders) and tags
+- Search, status/category/tag filters, sorting, live speed graph
+- RSS auto-download with title filters
+- Watched folder for `.torrent` files
+- Create torrents from files/folders and seed them
+- Desktop notifications on completion / RSS adds
+- Liquid-glass interface, responsive down to phone width
+- One codebase for **Linux, Windows, macOS and Android**
+
+## Install
+
+Grab the file for your platform from the
+[latest GitHub Release](../../releases/latest).
+
+### Linux
+
+- **`.deb`** (Debian / Ubuntu / Linux Mint):
+  ```sh
+  sudo apt install ./GlassTorrent_0.1.0_amd64.deb
+  ```
+- **`.AppImage`** (any distro, portable):
+  ```sh
+  chmod +x GlassTorrent_0.1.0_amd64.AppImage
+  ./GlassTorrent_0.1.0_amd64.AppImage
+  ```
+  Linux builds are made on Ubuntu 22.04, so they run on anything with
+  glibc 2.35 or newer (including noble-based Linux Mint).
+
+### Windows
+
+Download the NSIS **`.exe`** installer (recommended) or the **`.msi`**, then
+run it. See the SmartScreen note under [Signing caveats](#signing-caveats).
+
+### macOS
+
+Download the universal **`.dmg`** (works on both Intel and Apple Silicon),
+open it, and drag **GlassTorrent** into Applications. See the Gatekeeper
+note under [Signing caveats](#signing-caveats).
+
+### Android
+
+Download the **`.apk`** from the release and open it on your phone — you'll
+need to allow installing apps from your browser/files app when Android asks.
+See the debug-signing note under [Signing caveats](#signing-caveats).
+
+## Signing caveats
+
+GlassTorrent's builds are not yet code-signed with paid certificates, so
+your OS will warn you the first time. This is expected for now:
+
+- **Windows (unsigned):** SmartScreen may say *"Windows protected your PC"*.
+  Click **More info → Run anyway**.
+- **macOS (unsigned, not notarised):** Gatekeeper may refuse to open the app
+  on double-click. **Right-click (or Control-click) GlassTorrent → Open**,
+  then confirm. You only need to do this once.
+- **Android (debug-signed APK):** the APK is signed with Android's debug
+  key so it installs directly without a store. If a later version is ever
+  signed with a different (release) key, Android will refuse to update over
+  the top — **uninstall the old version first**, then install the new one.
+  Your downloaded files are not touched by uninstalling, but app settings
+  and torrent state may be reset.
+
+Only download GlassTorrent from this repository's Releases page.
+
+## Build from source
+
+### Prerequisites
+
+- [Rust](https://rustup.rs/) (stable)
+- [Node.js](https://nodejs.org/) 18+ (for the Tauri CLI)
+- Python 3 with Pillow (`pip install pillow`) — generates the app icon
+- Platform dependencies from the
+  [Tauri prerequisites guide](https://v2.tauri.app/start/prerequisites/);
+  on Debian/Ubuntu/Mint that's:
+  ```sh
+  sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+  ```
+
+### Desktop
+
+Icons are generated rather than committed, so generate them first:
+
+```sh
+npm install
+python3 scripts/make_icons.py          # draws src-tauri/app-icon.png (1024×1024)
+npx tauri icon src-tauri/app-icon.png  # fans it out into src-tauri/icons/
+
+npx tauri dev      # run in development
+npx tauri build    # produce installers for your OS
+```
+
+On Linux, `npx tauri build --bundles deb,appimage` builds just those two.
+
+### Android
+
+You also need Java 17 and the Android SDK + NDK 26 (via Android Studio or
+`sdkmanager`), with `ANDROID_HOME` and `NDK_HOME` set:
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi \
+                  i686-linux-android x86_64-linux-android
+npx tauri android init --ci --skip-targets-install
+npx tauri android build --apk --debug   # debug-signed, installable APK
+```
+
+The APK lands under `src-tauri/gen/android/app/build/outputs/apk/`.
+
+### Tests
+
+```sh
+cargo test -p glass-core   # core engine logic, no GUI needed
+node --check src/main.js   # frontend syntax check
+```
+
+CI runs both on every push/PR, plus a Linux bundle build. Pushing a `v*`
+tag builds and publishes Linux, Windows, macOS and Android artifacts to a
+GitHub Release automatically.
+
+## Architecture
+
+```
+GlassTorrent/
+├── src/                  # Frontend: vanilla HTML/CSS/JS (liquid-glass UI)
+├── src-tauri/            # Tauri v2 shell: window, commands, bundling config
+├── crates/
+│   └── glass-core/       # Torrent engine/session logic, GUI-independent
+├── scripts/
+│   └── make_icons.py     # Pillow script that draws the droplet app icon
+└── .github/workflows/    # CI (tests + Linux build) and release (all platforms)
+```
+
+- **`crates/glass-core`** holds the torrent logic as a plain Rust library,
+  so it can be unit-tested (`cargo test -p glass-core`) without building
+  the GUI.
+- **`src-tauri`** is the thin Tauri shell: it owns the window, exposes
+  commands to the frontend, and forwards torrent state/events.
+- **`src`** is deliberately framework-free vanilla JS/CSS — the glass look
+  comes from CSS (`backdrop-filter`, gradients, translucency), keeping the
+  bundle tiny.
+
+## Legal use
+
+GlassTorrent is a general-purpose BitTorrent client. Only download and
+share content you have the legal right to — for example Linux ISOs, open
+datasets, public-domain media, or your own files. You are responsible for
+what you transfer with it and for complying with the laws where you live.

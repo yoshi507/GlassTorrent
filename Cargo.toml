@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/glass-core", "src-tauri"]
+default-members = ["crates/glass-core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Oliver (yoshi507)"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

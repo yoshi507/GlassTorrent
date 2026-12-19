@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>GlassTorrent</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<!-- Inline SVG icon sprite (no emoji icons) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0 5-5m-5 5-5-5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8m0 0 5 5m-5-5-5 5"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5S13.9 16 14.5 19"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.2.2 3.6 1.6 4 4.4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.52.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7"/></symbol>
+    <symbol id="i-chev-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.23.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></symbol>
+    <symbol id="i-rss" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 11a8 8 0 0 1 8 8M5 4a15 15 0 0 1 15 15"/><circle cx="5.5" cy="18.5" r="1.6" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/></symbol>
+    <symbol id="i-magnet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 3h4v5H6zM14 3h4v5h-4z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 20h18.4Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.4" r=".6" fill="currentColor"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".7" fill="currentColor"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8.5 6h12M8.5 12h12M8.5 18h12"/><circle cx="4.5" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-seed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13C12 9 9 6.5 5 6.5c0 4 2.5 6.5 7 6.5ZM12 11c0-3.6 2.6-6 6.5-6 0 3.8-2.3 6-6.5 6Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z"/><circle cx="8" cy="8" r="1.4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l1.8 5.7L19.5 10l-5.7 1.8L12 17.5l-1.8-5.7L4.5 10l5.7-1.3Z"/><path d="M19 16.5l.8 2.2 2.2.8-2.2.8L19 22.5l-.8-2.2-2.2-.8 2.2-.8Z"/></symbol>
+  </defs>
+</svg>
+
+<div class="aurora" aria-hidden="true">
+  <span class="blob blob-a"></span><span class="blob blob-b"></span>
+  <span class="blob blob-c"></span><span class="blob blob-d"></span>
+</div>
+
+<div id="app">
+  <!-- Header -->
+  <header class="glass header">
+    <div class="brand">
+      <span class="brand-mark"><svg class="ic"><use href="#i-logo"/></svg></span>
+      <div class="brand-text">
+        <h1>GlassTorrent</h1>
+        <span id="demo-badge" class="demo-badge" hidden>Demo mode</span>
+      </div>
+    </div>
+
+    <div class="header-stats" role="status" aria-label="Transfer statistics">
+      <div class="hstat down">
+        <span class="hstat-label"><svg class="ic sm"><use href="#i-down"/></svg> Download</span>
+        <strong id="stat-down">0 B/s</strong>
+      </div>
+      <div class="hstat up">
+        <span class="hstat-label"><svg class="ic sm"><use href="#i-up"/></svg> Upload</span>
+        <strong id="stat-up">0 B/s</strong>
+      </div>
+      <div class="hstat">
+        <span class="hstat-label"><svg class="ic sm"><use href="#i-users"/></svg> Peers</span>
+        <strong id="stat-peers">0</strong>
+      </div>
+      <div class="hstat hide-sm">
+        <span class="hstat-label"><svg class="ic sm"><use href="#i-seed"/></svg> Seeders</span>
+        <strong id="stat-seeders">0</strong>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn ghost" id="btn-pause-all" title="Pause all torrents"><svg class="ic"><use href="#i-pause"/></svg><span class="hide-md">Pause all</span></button>
+      <button class="btn ghost" id="btn-resume-all" title="Resume all torrents"><svg class="ic"><use href="#i-play"/></svg><span class="hide-md">Resume all</span></button>
+      <button class="btn ghost icon-only" id="btn-rss" title="RSS feeds" aria-label="RSS feeds"><svg class="ic"><use href="#i-rss"/></svg></button>
+      <button class="btn ghost icon-only" id="btn-create" title="Create torrent" aria-label="Create torrent"><svg class="ic"><use href="#i-spark"/></svg></button>
+      <button class="btn ghost icon-only" id="btn-settings" title="Settings" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+      <button class="btn primary" id="btn-add"><svg class="ic"><use href="#i-plus"/></svg><span>Add torrent</span></button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Sidebar -->
+    <aside class="glass sidebar" id="sidebar">
+      <section class="side-section">
+        <h2 class="side-title">Library</h2>
+        <nav id="filter-nav" class="filter-nav" aria-label="Torrent filters"></nav>
+      </section>
+      <section class="side-section" id="cat-section">
+        <h2 class="side-title">Categories</h2>
+        <nav id="category-nav" class="filter-nav" aria-label="Categories"></nav>
+      </section>
+      <section class="side-section" id="tag-section">
+        <h2 class="side-title">Tags</h2>
+        <div id="tag-cloud" class="tag-cloud"></div>
+      </section>
+      <section class="side-section graph-section">
+        <h2 class="side-title">Speed history</h2>
+        <div class="graph-wrap glass-inset">
+          <canvas id="speed-graph" height="96" aria-label="Download and upload speed history graph"></canvas>
+          <div class="graph-legend">
+            <span class="legend down"><i></i>Down <b id="legend-down">0 B/s</b></span>
+            <span class="legend up"><i></i>Up <b id="legend-up">0 B/s</b></span>
+            <span class="legend-max" id="graph-max"></span>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <div class="glass toolbar">
+        <label class="search-box">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="search" type="search" placeholder="Search torrents, categories, tags…" autocomplete="off" />
+          <kbd class="hide-md">/</kbd>
+        </label>
+        <label class="sort-box">
+          <span class="hide-md">Sort</span>
+          <select id="sort" aria-label="Sort torrents">
+            <option value="queue">Queue order</option>
+            <option value="name">Name</option>
+            <option value="progress">Progress</option>
+            <option value="down">Download speed</option>
+            <option value="up">Upload speed</option>
+            <option value="size">Size</option>
+            <option value="eta">ETA</option>
+            <option value="ratio">Ratio</option>
+            <option value="peers">Peers</option>
+          </select>
+        </label>
+        <div class="view-toggle" role="group" aria-label="View mode">
+          <button id="view-cards" class="vt-btn" title="Card view" aria-label="Card view"><svg class="ic"><use href="#i-grid"/></svg></button>
+          <button id="view-table" class="vt-btn" title="Table view" aria-label="Table view"><svg class="ic"><use href="#i-list"/></svg></button>
+        </div>
+      </div>
+
+      <div class="list-meta">
+        <span id="list-summary">Loading…</span>
+        <span id="active-filter-label"></span>
+      </div>
+
+      <section id="torrent-list" class="torrent-list cards" aria-live="polite"></section>
+
+      <div id="empty-state" class="glass empty" hidden>
+        <span class="empty-mark"><svg class="ic xl"><use href="#i-magnet"/></svg></span>
+        <h2 id="empty-title">No torrents yet</h2>
+        <p id="empty-text">Add a magnet link, a .torrent file, or a URL to get started. You can also drag &amp; drop a .torrent file anywhere.</p>
+        <button class="btn primary" id="empty-add"><svg class="ic"><use href="#i-plus"/></svg>Add torrent</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Mobile bottom nav -->
+  <nav class="glass bottom-nav" id="bottom-nav" aria-label="Quick filters"></nav>
+  <button class="fab" id="fab-add" aria-label="Add torrent"><svg class="ic lg"><use href="#i-plus"/></svg></button>
+</div>
+
+<!-- Detail drawer -->
+<div class="scrim" id="drawer-scrim" hidden></div>
+<aside class="glass drawer" id="drawer" hidden aria-label="Torrent details">
+  <div class="drawer-head">
+    <h2 id="drawer-title">Torrent</h2>
+    <button class="btn ghost icon-only" id="drawer-close" aria-label="Close details"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<!-- Add torrent modal -->
+<div class="modal-scrim" id="add-modal" hidden>
+  <div class="glass modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <div class="modal-head">
+      <h2 id="add-title"><svg class="ic"><use href="#i-magnet"/></svg> Add torrent</h2>
+      <button class="btn ghost icon-only" data-close="add-modal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <label class="field">
+        <span>Magnet link, URL, or file path</span>
+        <textarea id="add-source" rows="3" placeholder="magnet:?xt=urn:btih:…  ·  https://…/file.torrent  ·  /path/to/file.torrent" spellcheck="false"></textarea>
+      </label>
+      <div class="or-row"><span></span>or pick a .torrent file<span></span></div>
+      <div class="file-pick-row">
+        <label class="btn ghost file-btn">
+          <svg class="ic"><use href="#i-file"/></svg> Choose .torrent file
+          <input id="add-file" type="file" accept=".torrent,application/x-bittorrent" hidden />
+        </label>
+        <span id="add-file-name" class="muted">No file chosen</span>
+        <button class="btn ghost sm" id="add-file-clear" hidden>Clear</button>
+      </div>
+
+      <div class="inspect-row">
+        <button class="btn ghost" id="btn-inspect"><svg class="ic"><use href="#i-search"/></svg> Inspect files first</button>
+        <span class="muted" id="inspect-status">Optional — preview contents and choose which files to download.</span>
+      </div>
+      <div id="inspect-result" hidden>
+        <div class="inspect-head">
+          <strong id="inspect-name"></strong>
+          <span class="muted" id="inspect-meta"></span>
+        </div>
+        <div class="file-tools">
+          <button class="btn ghost sm" id="inspect-all">Select all</button>
+          <button class="btn ghost sm" id="inspect-none">Select none</button>
+          <span class="muted" id="inspect-selected"></span>
+        </div>
+        <div class="file-list glass-inset" id="inspect-files"></div>
+      </div>
+
+      <div class="form-grid">
+        <label class="field">
+          <span>Category</span>
+          <input id="add-category" list="category-list" placeholder="e.g. Movies" autocomplete="off" />
+          <datalist id="category-list"></datalist>
+        </label>
+        <label class="field">
+          <span>Tags <small>(comma separated)</small></span>
+          <input id="add-tags" placeholder="linux, iso, favourite" autocomplete="off" />
+        </label>
+      </div>
+      <label class="switch-row">
+        <span>Add paused<small>Don't start downloading straight away</small></span>
+        <span class="switch"><input type="checkbox" id="add-paused" /><i></i></span>
+      </label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close="add-modal">Cancel</button>
+      <button class="btn primary" id="btn-add-confirm"><svg class="ic"><use href="#i-plus"/></svg> Add torrent</button>
+    </div>
+  </div>
+</div>
+
+<!-- Remove confirm modal -->
+<div class="modal-scrim" id="remove-modal" hidden>
+  <div class="glass modal small" role="dialog" aria-modal="true" aria-labelledby="remove-title">
+    <div class="modal-head">
+      <h2 id="remove-title"><svg class="ic danger"><use href="#i-trash"/></svg> Remove torrent</h2>
+      <button class="btn ghost icon-only" data-close="remove-modal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p>Remove <strong id="remove-name"></strong> from GlassTorrent?</p>
+      <label class="switch-row danger-row">
+        <span>Also delete downloaded files<small>Permanently deletes the data from disk. This cannot be undone.</small></span>
+        <span class="switch danger"><input type="checkbox" id="remove-delete-files" /><i></i></span>
+      </label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close="remove-modal">Cancel</button>
+      <button class="btn danger-btn" id="btn-remove-confirm">Remove</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-scrim" id="settings-modal" hidden>
+  <div class="glass modal wide" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-head">
+      <h2 id="settings-title"><svg class="ic"><use href="#i-gear"/></svg> Settings</h2>
+      <button class="btn ghost icon-only" data-close="settings-modal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <h3 class="form-section">Downloads</h3>
+      <div class="form-grid">
+        <label class="field span2"><span>Download folder</span>
+          <input id="set-download-dir" placeholder="~/Downloads/GlassTorrent" spellcheck="false" /></label>
+        <label class="field span2"><span>Watched folder <small>(auto-add .torrent files dropped here; blank = off)</small></span>
+          <input id="set-watched-folder" placeholder="~/Downloads/torrents-inbox" spellcheck="false" /></label>
+        <label class="field"><span>Listen port</span>
+          <input id="set-listen-port" type="number" min="0" max="65535" step="1" /></label>
+        <label class="field"><span>Peer limit</span>
+          <input id="set-peer-limit" type="number" min="0" step="1" /></label>
+        <label class="field"><span>Download limit <small>KB/s, 0 = unlimited</small></span>
+          <input id="set-down-limit" type="number" min="0" step="1" /></label>
+        <label class="field"><span>Upload limit <small>KB/s, 0 = unlimited</small></span>
+          <input id="set-up-limit" type="number" min="0" step="1" /></label>
+        <label class="field"><span>Max active downloads</span>
+          <input id="set-max-downloads" type="number" min="0" step="1" /></label>
+        <label class="field"><span>Max active seeds</span>
+          <input id="set-max-seeds" type="number" min="0" step="1" /></label>
+        <label class="field"><span>Default ratio limit <small>blank = seed forever</small></span>
+          <input id="set-default-ratio" type="number" min="0" step="0.1" placeholder="∞" /></label>
+      </div>
+      <h3 class="form-section">Network &amp; behaviour</h3>
+      <label class="switch-row"><span>Enable DHT<small>Find peers without a tracker</small></span>
+        <span class="switch"><input type="checkbox" id="set-dht" /><i></i></span></label>
+      <label class="switch-row"><span>Enable trackers<small>Announce to torrent trackers</small></span>
+        <span class="switch"><input type="checkbox" id="set-trackers" /><i></i></span></label>
+      <label class="switch-row"><span>Notifications<small>Notify when a torrent finishes or errors</small></span>
+        <span class="switch"><input type="checkbox" id="set-notifications" /><i></i></span></label>
+      <label class="field"><span>Extra trackers <small>(one per line, added to every torrent)</small></span>
+        <textarea id="set-extra-trackers" rows="4" spellcheck="false" placeholder="udp://tracker.example.org:1337/announce"></textarea></label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close="settings-modal">Cancel</button>
+      <button class="btn primary" id="btn-settings-save"><svg class="ic"><use href="#i-check"/></svg> Save settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- RSS modal -->
+<div class="modal-scrim" id="rss-modal" hidden>
+  <div class="glass modal wide" role="dialog" aria-modal="true" aria-labelledby="rss-title">
+    <div class="modal-head">
+      <h2 id="rss-title"><svg class="ic"><use href="#i-rss"/></svg> RSS feeds</h2>
+      <button class="btn ghost icon-only" data-close="rss-modal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p class="muted">Matching items from these feeds are added automatically.</p>
+      <div class="form-grid rss-form">
+        <label class="field span2"><span>Feed URL</span>
+          <input id="rss-url" placeholder="https://example.org/feed.xml" spellcheck="false" /></label>
+        <label class="field"><span>Filter <small>(title contains / regex)</small></span>
+          <input id="rss-filter" placeholder="1080p|2160p" spellcheck="false" /></label>
+        <label class="field"><span>Category</span>
+          <input id="rss-category" list="category-list" placeholder="e.g. TV" autocomplete="off" /></label>
+      </div>
+      <div class="inspect-row">
+        <button class="btn primary" id="btn-rss-add"><svg class="ic"><use href="#i-plus"/></svg> Add feed</button>
+        <button class="btn ghost" id="btn-rss-check"><svg class="ic"><use href="#i-refresh"/></svg> Check now</button>
+      </div>
+      <div id="rss-list" class="rss-list"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close="rss-modal">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Create torrent modal -->
+<div class="modal-scrim" id="create-modal" hidden>
+  <div class="glass modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
+    <div class="modal-head">
+      <h2 id="create-title"><svg class="ic"><use href="#i-spark"/></svg> Create torrent</h2>
+      <button class="btn ghost icon-only" data-close="create-modal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <label class="field"><span>File or folder path</span>
+        <input id="create-path" placeholder="/home/you/shared/my-folder" spellcheck="false" /></label>
+      <label class="field"><span>Trackers <small>(one per line, optional)</small></span>
+        <textarea id="create-trackers" rows="3" spellcheck="false" placeholder="udp://tracker.example.org:1337/announce"></textarea></label>
+      <label class="switch-row">
+        <span>Start seeding immediately<small>Add the new torrent and seed it</small></span>
+        <span class="switch"><input type="checkbox" id="create-seed" checked /><i></i></span>
+      </label>
+      <div id="create-result" class="create-result glass-inset" hidden></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close="create-modal">Close</button>
+      <button class="btn primary" id="btn-create-confirm"><svg class="ic"><use href="#i-spark"/></svg> Create</button>
+    </div>
+  </div>
+</div>
+
+<div id="drop-overlay" hidden>
+  <div class="drop-card glass">
+    <svg class="ic xl"><use href="#i-magnet"/></svg>
+    <strong>Drop .torrent file to add it</strong>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script src="main.js"></script>
+</body>
+</html>
