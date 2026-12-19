@@ -71,7 +71,7 @@ your OS will warn you the first time. This is expected for now:
 - **macOS (unsigned, not notarised):** Gatekeeper may refuse to open the app
   on double-click. **Right-click (or Control-click) GlassTorrent → Open**,
   then confirm. You only need to do this once.
-- **Android (debug-signed APK):** the APK is signed with Android's debug
+- **Android (CI-signed (ephemeral key) APK):** the APK is signed with Android's debug
   key so it installs directly without a store. If a later version is ever
   signed with a different (release) key, Android will refuse to update over
   the top — **uninstall the old version first**, then install the new one.
@@ -118,7 +118,7 @@ You also need Java 17 and the Android SDK + NDK 26 (via Android Studio or
 rustup target add aarch64-linux-android armv7-linux-androideabi \
                   i686-linux-android x86_64-linux-android
 npx tauri android init --ci --skip-targets-install
-npx tauri android build --apk --debug   # debug-signed, installable APK
+npx tauri android build --apk --debug   # CI-signed (ephemeral key), installable APK
 ```
 
 The APK lands under `src-tauri/gen/android/app/build/outputs/apk/`.

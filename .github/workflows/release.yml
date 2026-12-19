@@ -103,7 +103,7 @@ jobs:
           args: ${{ matrix.args }}
 
   android:
-    name: Android (debug-signed APK)
+    name: Android (arm64 APK)
     # Run after desktop so the GitHub Release already exists to upload into.
     # `always()` still lets the APK ship if one desktop leg failed.
     needs: desktop
@@ -202,25 +202,35 @@ jobs:
           print(f"{target}: permissions now present: {wanted}")
           PY
 
-      # Debug build = signed with the Android debug key, so the APK installs
-      # directly (no Play Store / release keystore needed). Caveat: a future
-      # release-signed build has a different signature, so users may need to
-      # uninstall before updating. See README "Signing caveats".
-      - name: Build debug APK
-        run: npx tauri android build --apk --debug
+      # Release build, arm64 only (a debug universal APK was ~1 GiB).
+      # Signed in CI with an ephemeral keystore so it installs directly;
+      # caveat: each release has a different signature, so updating may
+      # need an uninstall first. See README "Signing caveats".
+      - name: Build release APK (arm64)
+        run: npx tauri android build --apk --target aarch64
 
-      - name: Collect APK
+      - name: Sign + collect APK
         id: apk
         run: |
           set -euo pipefail
-          APK="$(find src-tauri/gen/android -type f -name '*.apk' -path '*debug*' | head -n 1)"
+          APK="$(find src-tauri/gen/android -type f -name '*.apk' -path '*release*' | head -n 1)"
           if [ -z "$APK" ]; then
-            echo "No debug APK found. All APKs under src-tauri/gen/android:"
+            echo "No release APK found. All APKs under src-tauri/gen/android:"
             find src-tauri/gen/android -type f -name '*.apk' || true
             exit 1
           fi
-          DEST="GlassTorrent-${RELEASE_TAG}-android-debug.apk"
-          cp "$APK" "$DEST"
+          echo "Unsigned APK: $APK"
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          keytool -genkeypair -keystore /tmp/glasstorrent.keystore -alias glasstorrent \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass glasstorrent -keypass glasstorrent \
+            -dname "CN=GlassTorrent, O=yoshi507, C=GB"
+          "$BT/zipalign" -f 4 "$APK" /tmp/aligned.apk
+          DEST="GlassTorrent-${RELEASE_TAG}-android-arm64.apk"
+          "$BT/apksigner" sign --ks /tmp/glasstorrent.keystore \
+            --ks-pass pass:glasstorrent --key-pass pass:glasstorrent \
+            --out "$DEST" /tmp/aligned.apk
+          "$BT/apksigner" verify --verbose "$DEST" | head -5
           ls -lh "$DEST"
           echo "path=$DEST" >> "$GITHUB_OUTPUT"
 
@@ -239,6 +249,6 @@ jobs:
       - name: Upload APK as workflow artifact (backup)
         uses: actions/upload-artifact@v4
         with:
-          name: glasstorrent-android-debug-apk
+          name: glasstorrent-android-arm64-apk
           if-no-files-found: error
           path: ${{ steps.apk.outputs.path }}
