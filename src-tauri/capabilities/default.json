@@ -1,0 +1,1 @@
+{"$schema":"../gen/schemas/desktop-schema.json","description":"GlassTorrent main window capabilities","identifier":"default","permissions":["core:default","core:event:allow-listen","core:event:allow-emit","notification:default","dialog:default"],"windows":["main"]}
