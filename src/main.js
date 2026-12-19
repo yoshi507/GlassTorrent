@@ -1,14 +1,14 @@
 "use strict";
 /* GlassTorrent frontend — vanilla JS, Tauri v2 global API (withGlobalTauri).
-   Falls back to a self-contained demo mode when not running inside Tauri,
-   so the UI is fully previewable in a plain browser. */
+   Production only: there is no sample-data fallback. If the Tauri bridge is
+   unavailable, commands fail with a clear backend-unavailable error. */
 
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 /* Robust Tauri detection. The injected global differs by platform/webview:
    withGlobalTauri exposes __TAURI__.core.invoke, but the always-present
    bridge is __TAURI_INTERNALS__.invoke. Checking only the former made the
-   real Linux app fall back to DEMO MODE with sample data. */
+   real Linux app miss the bridge and report the backend as unavailable. */
 const tauriInvoke = (() => {
   const t = window.__TAURI__;
   if (t && t.core && typeof t.core.invoke === "function") return t.core.invoke.bind(t.core);
@@ -19,9 +19,12 @@ const tauriInvoke = (() => {
 })();
 const IS_TAURI = !!tauriInvoke;
 
+const BACKEND_UNAVAILABLE =
+  "GlassTorrent backend unavailable: the Tauri bridge is not present. " +
+  "Open GlassTorrent as the installed app, not as a plain web page.";
 function invoke(cmd, args) {
-  if (IS_TAURI) return tauriInvoke(cmd, args || {});
-  return demoInvoke(cmd, args || {});
+  if (!IS_TAURI) return Promise.reject(new Error(BACKEND_UNAVAILABLE));
+  return tauriInvoke(cmd, args || {});
 }
 
 /* ---------------- formatting helpers ---------------- */
@@ -125,224 +128,6 @@ function validateSource(source) {
       "Paste a magnet link (starts with magnet:?xt=urn:btih:) or a direct .torrent file URL instead.";
   }
   return null; // local path etc. — let the backend judge
-}
-
-/* ---------------- demo mode ---------------- */
-const GB = 1024 * 1024 * 1024, MB = 1024 * 1024;
-let demoSeq = 100;
-function demoFiles(names) {
-  return names.map((f, i) => ({
-    index: i, path: f[0], size: f[1],
-    progress: f[2] != null ? f[2] : 1,
-    selected: f[3] !== false, priority: f[4] || "normal",
-  }));
-}
-const demo = {
-  settings: {
-    download_dir: "~/Downloads/GlassTorrent", listen_port: 51413,
-    download_limit_kbps: 0, upload_limit_kbps: 0,
-    max_active_downloads: 5, max_active_seeds: 10,
-    enable_dht: true, enable_trackers: true,
-    watched_folder: "", notifications: true,
-    default_ratio_limit: null, extra_trackers: "", peer_limit: 200,
-  },
-  categories: [
-    { name: "Linux ISOs", path: "~/Downloads/GlassTorrent/isos" },
-    { name: "Movies", path: "~/Downloads/GlassTorrent/movies" },
-    { name: "Music", path: "~/Downloads/GlassTorrent/music" },
-    { name: "Games", path: "~/Downloads/GlassTorrent/games" },
-  ],
-  rss_feeds: [
-    { id: 1, url: "https://example.org/linux-releases.xml", filter: "amd64|arm64", category: "Linux ISOs", last_checked: Date.now() - 42 * 60000, last_error: null },
-    { id: 2, url: "https://example.org/podcasts.xml", filter: "", category: "Music", last_checked: Date.now() - 3 * 3600000, last_error: "HTTP 503 from feed host" },
-  ],
-  torrents: [
-    { id: 1, info_hash: "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3", name: "ubuntu-24.04.2-desktop-amd64.iso", state: "downloading",
-      progress_bytes: 3.91 * GB, total_bytes: 6.17 * GB, uploaded_bytes: 0.84 * GB,
-      down_bps: 18.4 * MB, up_bps: 1.2 * MB, eta_secs: 132, peers: 47, seeders: 312, finished: false,
-      category: "Linux ISOs", tags: ["linux", "iso"], queue_pos: 0, ratio_limit: null,
-      output_folder: "~/Downloads/GlassTorrent/isos", error: null,
-      files: demoFiles([["ubuntu-24.04.2-desktop-amd64.iso", 6.17 * GB, 0.634], ["SHA256SUMS", 184, 1], ["README.txt", 2048, 1]]) },
-    { id: 2, info_hash: "b17c4d02f6a94e5b8c1d3f7a209e5b6c8d1f4a72", name: "Debian 12.9 netinst + firmware bundle", state: "seeding",
-      progress_bytes: 4.02 * GB, total_bytes: 4.02 * GB, uploaded_bytes: 9.65 * GB,
-      down_bps: 0, up_bps: 3.8 * MB, eta_secs: null, peers: 23, seeders: 141, finished: true,
-      category: "Linux ISOs", tags: ["linux", "debian"], queue_pos: 1, ratio_limit: 3,
-      output_folder: "~/Downloads/GlassTorrent/isos", error: null,
-      files: demoFiles([["debian-12.9.0-amd64-netinst.iso", 659 * MB], ["firmware-12.9.tar.gz", 3.36 * GB], ["SHA512SUMS", 512]]) },
-    { id: 3, info_hash: "c83f19a2d5e647b09c3a81f4e6d207b95a1c38e4", name: "Big Buck Bunny 4K (CC-BY, Blender Foundation)", state: "paused",
-      progress_bytes: 812 * MB, total_bytes: 2.31 * GB, uploaded_bytes: 96 * MB,
-      down_bps: 0, up_bps: 0, eta_secs: null, peers: 0, seeders: 58, finished: false,
-      category: "Movies", tags: ["4k", "open-movie"], queue_pos: 2, ratio_limit: null,
-      output_folder: "~/Downloads/GlassTorrent/movies", error: null,
-      files: demoFiles([["big_buck_bunny_2160p.mp4", 2.28 * GB, 0.35], ["poster.jpg", 1.4 * MB, 1], ["subtitles/en.srt", 84 * 1024, 1, true, "high"], ["subtitles/fr.srt", 88 * 1024, 0, false, "low"]]) },
-    { id: 4, info_hash: "d2046b8e91f3a5c7d0e2b49681f3a5c7d0e2b496", name: "Sintel — open movie, 1080p FLAC edition", state: "downloading",
-      progress_bytes: 1.44 * GB, total_bytes: 1.52 * GB, uploaded_bytes: 1.91 * GB,
-      down_bps: 6.1 * MB, up_bps: 940 * 1024, eta_secs: 14, peers: 18, seeders: 96, finished: false,
-      category: "Movies", tags: ["open-movie"], queue_pos: 3, ratio_limit: 2,
-      output_folder: "~/Downloads/GlassTorrent/movies", error: null,
-      files: demoFiles([["sintel-1080p.mkv", 1.48 * GB, 0.95], ["sintel-soundtrack.flac", 41 * MB, 0.6]]) },
-    { id: 5, info_hash: "e5a71c3f8092b4d6e8f1a3c5b7d902e4f6a8c1b3", name: "Creative Commons music pack Vol. 4 (FLAC)", state: "completed",
-      progress_bytes: 924 * MB, total_bytes: 924 * MB, uploaded_bytes: 412 * MB,
-      down_bps: 0, up_bps: 0, eta_secs: null, peers: 0, seeders: 34, finished: true,
-      category: "Music", tags: ["flac", "cc"], queue_pos: 4, ratio_limit: 1,
-      output_folder: "~/Downloads/GlassTorrent/music", error: null,
-      files: demoFiles([["01 - Morning Circuit.flac", 38 * MB], ["02 - Glass Horizon.flac", 44 * MB], ["cover.png", 2.1 * MB], ["licence.txt", 1024]]) },
-    { id: 6, info_hash: "f09d2b5a7c1e4f6083a5b7d9c2e4f6a8b1d3c5e7", name: "OpenArena 0.8.8 — full game data", state: "queued",
-      progress_bytes: 0, total_bytes: 612 * MB, uploaded_bytes: 0,
-      down_bps: 0, up_bps: 0, eta_secs: null, peers: 0, seeders: 12, finished: false,
-      category: "Games", tags: ["fps"], queue_pos: 5, ratio_limit: null,
-      output_folder: "~/Downloads/GlassTorrent/games", error: null,
-      files: demoFiles([["openarena-0.8.8.zip", 612 * MB, 0]]) },
-  ],
-};
-function demoTick() {
-  demo.torrents.forEach((t) => {
-    const s = normState(t);
-    if (s === "downloading") {
-      t.down_bps = Math.max(0.4 * MB, t.down_bps * (0.82 + Math.random() * 0.4));
-      t.up_bps = Math.max(40 * 1024, t.up_bps * (0.85 + Math.random() * 0.35));
-      t.progress_bytes = Math.min(t.total_bytes, t.progress_bytes + t.down_bps * 1.5);
-      t.uploaded_bytes += t.up_bps * 1.5;
-      t.peers = Math.max(2, t.peers + Math.round(Math.random() * 4 - 2));
-      const left = t.total_bytes - t.progress_bytes;
-      t.eta_secs = t.down_bps > 0 ? Math.round(left / t.down_bps) : null;
-      if (left <= 0) { t.finished = true; t.state = "seeding"; t.down_bps = 0; t.eta_secs = null; }
-      const ratio = t.total_bytes ? t.progress_bytes / t.total_bytes : 1;
-      t.files.forEach((f) => { if (f.selected && f.progress < 1) f.progress = Math.min(1, Math.max(f.progress, ratio)); });
-    } else if (s === "seeding") {
-      t.up_bps = Math.max(0.2 * MB, t.up_bps * (0.8 + Math.random() * 0.45));
-      t.uploaded_bytes += t.up_bps * 1.5;
-      t.peers = Math.max(1, t.peers + Math.round(Math.random() * 4 - 2));
-    }
-  });
-}
-function demoState() {
-  demoTick();
-  const stats = { down_bps: 0, up_bps: 0, peers: 0, seeders: 0 };
-  demo.torrents.forEach((t) => {
-    stats.down_bps += t.down_bps || 0; stats.up_bps += t.up_bps || 0;
-    stats.peers += t.peers || 0; stats.seeders += t.seeders || 0;
-  });
-  return JSON.parse(JSON.stringify({
-    torrents: demo.torrents, settings: demo.settings,
-    rss_feeds: demo.rss_feeds, stats, categories: demo.categories,
-  }));
-}
-function demoFind(id) { return demo.torrents.find((t) => String(t.id) === String(id)); }
-function demoInspect(name) {
-  const clean = String(name || "demo-torrent").replace(/^magnet:\?[^ ]*$/, "Magnet torrent (demo)").slice(0, 90);
-  return {
-    name: clean, info_hash: "0123456789abcdef0123456789abcdef01234567",
-    total_bytes: 1.86 * GB,
-    files: [
-      { index: 0, path: "main-content.mkv", size: 1.72 * GB },
-      { index: 1, path: "extras/behind-the-scenes.mp4", size: 132 * MB },
-      { index: 2, path: "README.txt", size: 4096 },
-      { index: 3, path: "cover.jpg", size: 890 * 1024 },
-    ],
-  };
-}
-function demoAdd(name, args, inspectedFiles) {
-  const total = inspectedFiles
-    ? inspectedFiles.reduce((a, f) => a + f.size, 0)
-    : 1.86 * GB;
-  const only = args.only_files;
-  const files = (inspectedFiles || demoInspect(name).files).map((f) => ({
-    index: f.index, path: f.path, size: f.size, progress: 0,
-    selected: !only || only.includes(f.index), priority: "normal",
-  }));
-  const t = {
-    id: ++demoSeq, info_hash: Math.random().toString(16).slice(2, 42).padEnd(40, "0"),
-    name: name || "New torrent", state: args.paused ? "paused" : "downloading",
-    progress_bytes: 0, total_bytes: total, uploaded_bytes: 0,
-    down_bps: args.paused ? 0 : 2.4 * MB, up_bps: 0, eta_secs: null,
-    peers: args.paused ? 0 : 14, seeders: 42, finished: false,
-    category: args.category || "", tags: args.tags || [],
-    queue_pos: demo.torrents.length, ratio_limit: demo.settings.default_ratio_limit,
-    output_folder: demo.settings.download_dir, error: null, files,
-  };
-  demo.torrents.push(t);
-  return t;
-}
-let demoLastInspect = null;
-function demoInvoke(cmd, args) {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      try {
-        switch (cmd) {
-          case "get_state": return resolve(demoState());
-          case "add_torrent": {
-            const src = String(args.source || "");
-            const problem = validateSource(src);
-            if (problem) return reject(new Error(problem));
-            let name = src.startsWith("magnet:")
-              ? decodeURIComponent((src.match(/[?&]dn=([^&]+)/) || [])[1] || "Magnet torrent").replace(/\+/g, " ")
-              : src.split(/[\\/]/).pop().replace(/\.torrent$/i, "") || "New torrent";
-            demoAdd(name, args, demoLastInspect && demoLastInspect.files);
-            demoLastInspect = null;
-            return resolve(null);
-          }
-          case "add_torrent_bytes":
-            demoAdd(String(args.name || "torrent").replace(/\.torrent$/i, ""), args, demoLastInspect && demoLastInspect.files);
-            demoLastInspect = null;
-            return resolve(null);
-          case "inspect_torrent": {
-            const src = String(args.source || "");
-            const problem = validateSource(src);
-            if (problem) return reject(new Error(problem));
-            const name = src.startsWith("magnet:")
-              ? decodeURIComponent((src.match(/[?&]dn=([^&]+)/) || [])[1] || "Magnet torrent (demo)").replace(/\+/g, " ")
-              : src.split(/[\\/]/).pop().replace(/\.torrent$/i, "");
-            demoLastInspect = demoInspect(name);
-            return resolve(JSON.parse(JSON.stringify(demoLastInspect)));
-          }
-          case "inspect_bytes":
-            demoLastInspect = demoInspect("Torrent file (demo)");
-            return resolve(JSON.parse(JSON.stringify(demoLastInspect)));
-          case "pause_torrent": { const t = demoFind(args.id); if (t) { t.state = "paused"; t.down_bps = 0; t.up_bps = 0; } return resolve(null); }
-          case "resume_torrent": { const t = demoFind(args.id); if (t) { t.state = t.finished ? "seeding" : "downloading"; if (!t.finished) t.down_bps = 3 * MB; else t.up_bps = 1.4 * MB; } return resolve(null); }
-          case "pause_all": demo.torrents.forEach((t) => { if (normState(t) !== "completed") { t.state = "paused"; t.down_bps = 0; t.up_bps = 0; } }); return resolve(null);
-          case "resume_all": demo.torrents.forEach((t) => { if (normState(t) === "paused") { t.state = t.finished ? "seeding" : "downloading"; if (!t.finished) t.down_bps = 2.5 * MB; } }); return resolve(null);
-          case "remove_torrent":
-            demo.torrents = demo.torrents.filter((t) => String(t.id) !== String(args.id));
-            demo.torrents.forEach((t, i) => { t.queue_pos = i; });
-            return resolve(null);
-          case "set_only_files": { const t = demoFind(args.id); if (t) t.files.forEach((f) => { f.selected = !args.only_files || args.only_files.includes(f.index); }); return resolve(null); }
-          case "set_file_priorities": { const t = demoFind(args.id); if (t) (args.priorities || []).forEach(([idx, p]) => { const f = t.files.find((x) => x.index === idx); if (f) f.priority = p; }); return resolve(null); }
-          case "set_torrent_meta": { const t = demoFind(args.id); if (t) { t.category = args.category; t.tags = args.tags; t.ratio_limit = args.ratio_limit; } return resolve(null); }
-          case "move_queue": {
-            const sorted = demo.torrents.slice().sort((a, b) => a.queue_pos - b.queue_pos);
-            const i = sorted.findIndex((t) => String(t.id) === String(args.id));
-            const j = args.direction === "up" ? i - 1 : i + 1;
-            if (i >= 0 && j >= 0 && j < sorted.length) {
-              const tmp = sorted[i].queue_pos; sorted[i].queue_pos = sorted[j].queue_pos; sorted[j].queue_pos = tmp;
-            }
-            return resolve(null);
-          }
-          case "save_settings": demo.settings = Object.assign({}, demo.settings, args.settings); return resolve(null);
-          case "add_rss":
-            demo.rss_feeds.push({ id: ++demoSeq, url: args.url, filter: args.filter || "", category: args.category || "", last_checked: null, last_error: null });
-            return resolve(null);
-          case "remove_rss": demo.rss_feeds = demo.rss_feeds.filter((f) => String(f.id) !== String(args.id)); return resolve(null);
-          case "check_rss_now":
-            demo.rss_feeds.forEach((f) => { f.last_checked = Date.now(); f.last_error = null; });
-            return resolve(null);
-          case "create_torrent": {
-            const base = String(args.path || "shared").split(/[\\/]/).filter(Boolean).pop() || "shared";
-            const hash = Math.random().toString(16).slice(2, 42).padEnd(40, "0");
-            if (args.seed) {
-              const t = demoAdd(base, { paused: false, category: "", tags: ["created"] }, null);
-              t.finished = true; t.state = "seeding"; t.progress_bytes = t.total_bytes; t.up_bps = 800 * 1024; t.info_hash = hash;
-              t.files.forEach((f) => { f.progress = 1; });
-            }
-            return resolve({ info_hash: hash, magnet: "magnet:?xt=urn:btih:" + hash + "&dn=" + encodeURIComponent(base), torrent_path: "~/Downloads/GlassTorrent/" + base + ".torrent" });
-          }
-          case "open_folder": return resolve(null);
-          default: return reject(new Error("Unknown command: " + cmd));
-        }
-      } catch (e) { reject(e); }
-    }, 60);
-  });
 }
 
 /* ---------------- app state ---------------- */
@@ -1331,8 +1116,21 @@ function wire() {
 
 /* ---------------- init ---------------- */
 async function init() {
-  if (!IS_TAURI) $("#demo-badge").hidden = false;
   wire();
+  if (!IS_TAURI) {
+    const panel = $("#backend-error");
+    if (panel) {
+      panel.hidden = false;
+      const detail = $("#backend-error-detail");
+      if (detail) detail.textContent = BACKEND_UNAVAILABLE;
+    }
+    renderHeader();
+    renderSidebar();
+    renderList();
+    drawGraph();
+    toast("Backend unavailable", "error", BACKEND_UNAVAILABLE);
+    return;
+  }
   await refresh();
   app.pollTimer = setInterval(refresh, 1500);
 
@@ -1359,9 +1157,6 @@ async function init() {
     } catch (e) {
       console.warn("torrent-event listen failed:", e);
     }
-  }
-  if (!IS_TAURI) {
-    toast("Demo mode", "info", "Not running inside Tauri — showing sample data. All actions are simulated.");
   }
 }
 document.addEventListener("DOMContentLoaded", init);

@@ -1,4 +1,4 @@
-/* GlassTorrent v0.2.1 — deep violet / magenta, fully flat and opaque.
+/* GlassTorrent v0.2.2 — deep violet / magenta, fully flat and opaque.
    Solid hex colours only. WebKitGTK on old Intel graphics (ILK /
    OpenGL 2.1) renders fancy compositing as black spots/noisy text. */
 :root {
@@ -89,11 +89,6 @@ button { cursor: pointer; }
 }
 .brand-mark .ic { width: 25px; height: 25px; }
 .brand-text h1 { font-size: 1.28rem; letter-spacing: -0.02em; line-height: 1.1; }
-.demo-badge {
-  display: inline-block; margin-top: 2px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em;
-  text-transform: uppercase; color: #ffffff; padding: 2px 8px; border-radius: 999px;
-  background: var(--amber);
-}
 .header-stats { display: flex; gap: 10px; flex: 1; justify-content: center; flex-wrap: wrap; }
 .hstat {
   min-width: 118px; padding: 8px 14px; border-radius: 16px;
@@ -343,7 +338,7 @@ table.torrents tbody tr:hover { background: #2f1c4a; }
   background: #ffffff;
 }
 .switch input:checked + i { background: #c026d3; }
-.switch input:checked + i::after { }
+.switch input:checked + i::after { left: 25px; }
 .switch.danger input:checked + i { background: #ff8a94; }
 .switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -522,3 +517,15 @@ body { background: #150826; }
 .progress-fill { background: #a21caf; }
 .chip.cat { color: #ff9bee; border-color: #8a308c; background: #411955; }
 .empty-mark { color: #ff9bee; border-radius: 14px; }
+
+/* Backend-unavailable state: production has no sample-data fallback. */
+.backend-error {
+  display: flex; align-items: flex-start; gap: 12px;
+  margin: 0 18px 14px; padding: 14px 16px;
+  border: 1px solid #7f1d3a; border-radius: 16px;
+  background: #35101f; color: #ffe4ec;
+}
+.backend-error[hidden] { display: none; }
+.backend-error .ic { width: 22px; height: 22px; flex: 0 0 auto; margin-top: 1px; }
+.backend-error div { display: flex; flex-direction: column; gap: 3px; }
+.backend-error span { color: #f3b8c8; }

@@ -47,6 +47,11 @@ jobs:
             exit 1
           fi
           echo "CSS clean: flat opaque, no blur/gradients/shadows/blobs"
+          if grep -nEi 'demo|sample data|simulated' src/main.js src/index.html src/styles.css; then
+            echo "Sample-data fallback found in production frontend — GlassTorrent is production only"
+            exit 1
+          fi
+          echo "Frontend clean: no sample-data fallback"
           node -e "
             const fs=require('fs');
             const src=fs.readFileSync('src/main.js','utf8');

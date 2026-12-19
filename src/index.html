@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>GlassTorrent v0.2.1</title>
+<title>GlassTorrent v0.2.2</title>
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -48,9 +48,8 @@
     <div class="brand">
       <span class="brand-mark"><svg class="ic"><use href="#i-logo"/></svg></span>
       <div class="brand-text">
-        <h1>GlassTorrent</h1><span class="version-badge" title="GlassTorrent version">v0.2.1</span>
+        <h1>GlassTorrent</h1><span class="version-badge" title="GlassTorrent version">v0.2.2</span>
         <span class="brand-tagline">New violet look &middot; Discover built in</span>
-        <span id="demo-badge" class="demo-badge" hidden>Demo mode</span>
       </div>
     </div>
 
@@ -82,6 +81,14 @@
       <button class="btn primary" id="btn-add"><svg class="ic"><use href="#i-plus"/></svg><span>Add torrent</span></button>
     </div>
   </header>
+
+  <section id="backend-error" class="backend-error" role="alert" hidden>
+    <svg class="ic"><use href="#i-alert"/></svg>
+    <div>
+      <strong>Backend unavailable</strong>
+      <span id="backend-error-detail">GlassTorrent could not reach its Tauri backend.</span>
+    </div>
+  </section>
 
   <div class="layout">
     <!-- Sidebar -->
@@ -116,7 +123,7 @@
       <section class="discover-banner" id="discover-banner" aria-label="Discover legal torrents">
         <div class="discover-banner-text">
           <strong>Discover: 42 free, legal torrents built in</strong>
-          <span>Linux installers, public-domain films and open-source software from official sources &mdash; one click to add. New in v0.2.1, along with this violet redesign.</span>
+          <span>Linux installers, public-domain films and open-source software from official sources &mdash; one click to add. Built into the app.</span>
         </div>
         <button class="btn" id="discover-banner-btn"><svg class="ic"><use href="#i-search"/></svg>Open Discover</button>
       </section>

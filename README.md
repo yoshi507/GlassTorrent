@@ -4,9 +4,13 @@ A liquid-glass BitTorrent client for desktop and Android, built with
 [Tauri v2](https://v2.tauri.app/) — a Rust core with a small, fast vanilla
 web frontend, wrapped in a clean liquid-glass UI.
 
-**Version:** 0.2.1 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
+**Version:** 0.2.2 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
 
 > ⚠️ Early days: expect rough edges, and please report anything that breaks.
+>
+> **v0.2.2:** removes the sample-data fallback from production entirely —
+> no badge and no fake torrents/settings. If the Tauri bridge is unavailable,
+> GlassTorrent now shows a clear “Backend unavailable” error instead.
 >
 > **v0.2.1:** fixes the Linux graphics glitch properly — WebKitGTK
 > compositing/DMABUF rendering is disabled in-app before the WebView
@@ -23,7 +27,7 @@ web frontend, wrapped in a clean liquid-glass UI.
 > Also: a redesigned, professional clean-glass UI with **no backdrop blur,
 > no animated background and no noise** — the old heavy effects glitched
 > into black spots and noisy text under WebKitGTK on old Intel graphics —
-> a fixed Tauri detection so the real app no longer shows DEMO MODE, a
+> a fixed Tauri detection so the real app reaches its backend, a
 > built-in **Discover** catalogue of legal torrents (Linux ISOs,
 > public-domain / Creative Commons films, open-source software) with
 > search, category filters and one-click add, and a clear error when a
@@ -60,12 +64,12 @@ Grab the file for your platform from the
 
 - **`.deb`** (Debian / Ubuntu / Linux Mint):
   ```sh
-  sudo apt install ./GlassTorrent_0.2.1_amd64.deb
+  sudo apt install ./GlassTorrent_0.2.2_amd64.deb
   ```
 - **`.AppImage`** (any distro, portable):
   ```sh
-  chmod +x GlassTorrent_0.2.1_amd64.AppImage
-  ./GlassTorrent_0.2.1_amd64.AppImage
+  chmod +x GlassTorrent_0.2.2_amd64.AppImage
+  ./GlassTorrent_0.2.2_amd64.AppImage
   ```
   Linux builds are made on Ubuntu 22.04, so they run on anything with
   glibc 2.35 or newer (including noble-based Linux Mint).
@@ -101,7 +105,7 @@ your OS will warn you the first time. This is expected for now:
   stable GlassTorrent release key, so later versions update over the top.
   v0.2.0 and earlier used an ephemeral CI key, so updating from those to
   v0.2.1+ needs **one uninstall first** ("App not installed" otherwise),
-  then install v0.2.1. Downloaded files are not touched by uninstalling,
+  then install v0.2.1 or later. Downloaded files are not touched by uninstalling,
   but app settings and torrent state may be reset.
 
 Only download GlassTorrent from this repository's Releases page.
