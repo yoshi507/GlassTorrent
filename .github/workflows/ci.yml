@@ -112,7 +112,7 @@ jobs:
         run: npx tauri build --bundles deb,appimage
 
       - name: Upload Linux bundles
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: glasstorrent-linux
           if-no-files-found: error
