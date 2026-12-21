@@ -270,7 +270,7 @@ jobs:
           gh release upload "$RELEASE_TAG" "${{ steps.apk.outputs.path }}" --clobber
 
       - name: Upload APK as workflow artifact (backup)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: glasstorrent-android-arm64-apk
           if-no-files-found: error
