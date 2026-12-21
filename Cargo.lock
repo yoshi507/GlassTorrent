@@ -1630,7 +1630,7 @@ name = "glass-core"
 version = "0.2.4"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "librqbit",
  "reqwest 0.12.28",
  "serde",
@@ -1645,7 +1645,7 @@ name = "glasstorrent"
 version = "0.2.4"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "glass-core",
  "serde",
  "serde_json",
