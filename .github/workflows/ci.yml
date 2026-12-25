@@ -118,8 +118,9 @@ jobs:
       - name: Verify package architecture + ELF
         run: |
           set -euo pipefail
-          DEB="$(find target src-tauri/target -name '*.deb' -path '*bundle/deb/*' | head -n 1)"
-          APPIMAGE="$(find target src-tauri/target -name '*.AppImage' -path '*bundle/appimage/*' | head -n 1)"
+          DEB="$(find target src-tauri/target -name '*.deb' -path '*bundle/deb/*' 2>/dev/null | head -n 1 || true)"
+          APPIMAGE="$(find target src-tauri/target -name '*.AppImage' -path '*bundle/appimage/*' 2>/dev/null | head -n 1 || true)"
+          find . -path '*bundle*' -type f 2>/dev/null | head -n 20 || true
           echo "deb=$DEB appimage=$APPIMAGE host=$(uname -m)"
           test -n "$DEB" && test -n "$APPIMAGE"
           case "$(uname -m)" in
