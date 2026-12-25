@@ -4,9 +4,15 @@ A liquid-glass BitTorrent client for desktop and Android, built with
 [Tauri v2](https://v2.tauri.app/) — a Rust core with a small, fast vanilla
 web frontend, wrapped in a clean liquid-glass UI.
 
-**Version:** 0.2.4 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
+**Version:** 0.2.5 · **Identifier:** `com.yoshi507.glasstorrent` · **Licence:** MIT
 
 > ⚠️ Early days: expect rough edges, and please report anything that breaks.
+>
+> **v0.2.5:** Linux ARM64 builds — native arm64 `.deb` (`_arm64`)
+> and AppImage (`_aarch64`) for Raspberry Pi / arm64 Debian/Ubuntu,
+> built on an arm64 runner at the same Ubuntu 22.04 glibc floor and
+> verified in CI (package Architecture + ELF). Android signing is
+> unchanged (same stable release key, updates install over the top).
 >
 > **v0.2.4:** deep Android download audit — dual-stack networking
 > (IPv4-only skipped every IPv6 peer), session startup retry ladder
@@ -68,7 +74,7 @@ web frontend, wrapped in a clean liquid-glass UI.
 - Desktop notifications on completion / RSS adds
 - Clean liquid-glass interface (solid panels, no backdrop blur — safe on
   old graphics under WebKitGTK), responsive down to phone width
-- One codebase for **Linux, Windows, macOS and Android**
+- One codebase for **Linux (x86_64 + ARM64), Windows, macOS and Android**
 
 ## Install
 
@@ -77,17 +83,26 @@ Grab the file for your platform from the
 
 ### Linux
 
-- **`.deb`** (Debian / Ubuntu / Linux Mint):
+- **`.deb`** (Debian / Ubuntu / Linux Mint, x86_64):
   ```sh
-  sudo apt install ./GlassTorrent_0.2.4_amd64.deb
+  sudo apt install ./GlassTorrent_0.2.5_amd64.deb
   ```
-- **`.AppImage`** (any distro, portable):
+- **`.deb` ARM64** (Raspberry Pi with a 64-bit OS / arm64 Debian/Ubuntu):
   ```sh
-  chmod +x GlassTorrent_0.2.4_amd64.AppImage
-  ./GlassTorrent_0.2.4_amd64.AppImage
+  sudo apt install ./GlassTorrent_0.2.5_arm64.deb
   ```
-  Linux builds are made on Ubuntu 22.04, so they run on anything with
-  glibc 2.35 or newer (including noble-based Linux Mint).
+- **`.AppImage`** (any distro, portable — `_amd64` for x86_64,
+  `_aarch64` for ARM64):
+  ```sh
+  chmod +x GlassTorrent_0.2.5_amd64.AppImage
+  ./GlassTorrent_0.2.5_amd64.AppImage
+  ```
+  Linux builds (both architectures) are made on Ubuntu 22.04, so they
+  run on anything with glibc 2.35 or newer (including noble-based
+  Linux Mint and current Raspberry Pi OS 64-bit). The `.deb` pulls in
+  WebKitGTK 4.1 from your distro; on a Pi, download performance and
+  UI speed depend on the model/storage — it has not been hardware-
+  tested on every Pi yet, so please report how it runs.
 
 ### Windows
 

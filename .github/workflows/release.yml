@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.2.4' }}
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.2.5' }}
 
 jobs:
   desktop:
@@ -34,6 +34,11 @@ jobs:
           - platform: ubuntu-22.04
             rust-targets: ""
             args: "--bundles deb,appimage"
+          # Linux ARM64 (Raspberry Pi / arm64 Debian/Ubuntu): native
+          # arm64 runner, same pinned 22.04 glibc floor.
+          - platform: ubuntu-22.04-arm
+            rust-targets: ""
+            args: "--bundles deb,appimage"
           - platform: windows-latest
             rust-targets: ""
             args: "--bundles nsis,msi"
@@ -45,7 +50,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Linux build dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: startsWith(matrix.platform, 'ubuntu')
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -94,7 +99,8 @@ jobs:
             GlassTorrent ${{ env.RELEASE_TAG }}
 
             Download the installer for your platform below:
-            - **Linux**: `.deb` (Debian/Ubuntu/Mint) or `.AppImage` (portable)
+            - **Linux x86_64**: `.deb` (`_amd64`, Debian/Ubuntu/Mint) or `.AppImage` (`_amd64`, portable)
+            - **Linux ARM64** (Raspberry Pi / arm64 Debian/Ubuntu): `.deb` (`_arm64`) or `.AppImage` (`_aarch64`, portable) — needs a 64-bit OS and WebKitGTK 4.1 from your distro
             - **Windows**: NSIS `.exe` or `.msi` — unsigned, so SmartScreen may warn: *More info → Run anyway*
             - **macOS**: universal `.dmg` (Intel + Apple Silicon) — unsigned, so right-click the app → *Open* the first time
             - **Android**: `.apk` signed with the stable GlassTorrent release key. Updating from v0.2.0 or earlier (ephemeral CI key) requires uninstalling once first — after that, updates install over the top.

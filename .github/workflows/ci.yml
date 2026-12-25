@@ -68,9 +68,13 @@ jobs:
           "
 
   linux-build:
-    name: Linux Tauri build (.deb + AppImage)
+    name: Linux Tauri build (.deb + AppImage, ${{ matrix.os }})
     needs: test
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
@@ -111,10 +115,30 @@ jobs:
       - name: Build Tauri bundles
         run: npx tauri build --bundles deb,appimage
 
+      - name: Verify package architecture + ELF
+        run: |
+          set -euo pipefail
+          DEB="$(find target src-tauri/target -name '*.deb' -path '*bundle/deb/*' | head -n 1)"
+          APPIMAGE="$(find target src-tauri/target -name '*.AppImage' -path '*bundle/appimage/*' | head -n 1)"
+          echo "deb=$DEB appimage=$APPIMAGE host=$(uname -m)"
+          test -n "$DEB" && test -n "$APPIMAGE"
+          case "$(uname -m)" in
+            x86_64) DEB_ARCH=amd64; ELF='x86-64' ;;
+            aarch64) DEB_ARCH=arm64; ELF='ARM aarch64' ;;
+            *) echo "unexpected arch"; exit 1 ;;
+          esac
+          test "$(dpkg-deb -f "$DEB" Architecture)" = "$DEB_ARCH"
+          rm -rf /tmp/deb-extract && mkdir /tmp/deb-extract
+          dpkg-deb -x "$DEB" /tmp/deb-extract
+          BIN="$(find /tmp/deb-extract/usr/bin -type f | head -n 1)"
+          file "$BIN" | tee /tmp/elf.txt
+          grep -q "$ELF" /tmp/elf.txt
+          file "$APPIMAGE"
+
       - name: Upload Linux bundles
         uses: actions/upload-artifact@v7
         with:
-          name: glasstorrent-linux
+          name: glasstorrent-linux-${{ matrix.os }}
           if-no-files-found: error
           path: |
             target/release/bundle/deb/*.deb
